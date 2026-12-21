@@ -1,0 +1,80 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+@Suppress("UNCHECKED_CAST")
+val iniConfig = rootProject.extra["stationIni"] as Map<String, Map<String, String>>
+
+fun cfg(section: String, key: String, default: String): String =
+    iniConfig[section]?.get(key)?.takeIf { it.isNotBlank() } ?: default
+
+fun quote(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+android {
+    namespace = "com.yunzhuo.station"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.yunzhuo.station"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0.0"
+
+        buildConfigField("String", "DEFAULT_MODEL", quote(cfg("app", "default_model", "d75")))
+        buildConfigField("String", "DEFAULT_MODE", quote(cfg("app", "default_mode", "virtual")))
+
+        buildConfigField("String", "D75_HOST", quote(cfg("d75", "host", "192.168.8.2")))
+        buildConfigField("int", "D75_PORT", cfg("d75", "port", "8001"))
+        buildConfigField("String", "D75_RTSP", quote(cfg("d75", "rtsp_url", "rtsp://192.168.8.2:554/H264Stream")))
+        buildConfigField("float", "D75_PITCH", cfg("d75", "default_pitch", "-15.0") + "f")
+        buildConfigField("float", "D75_YAW", cfg("d75", "default_yaw", "0.0") + "f")
+
+        buildConfigField("String", "D65_HOST", quote(cfg("d65", "host", "192.168.8.2")))
+        buildConfigField("int", "D65_PORT", cfg("d65", "port", "8001"))
+        buildConfigField("String", "D65_RTSP", quote(cfg("d65", "rtsp_url", "rtsp://192.168.8.2:554/H264Stream")))
+        buildConfigField("float", "D65_PITCH", cfg("d65", "default_pitch", "-20.0") + "f")
+        buildConfigField("float", "D65_YAW", cfg("d65", "default_yaw", "0.0") + "f")
+
+        buildConfigField("String", "JIELIAN_HOST", quote(cfg("jielian", "host", "192.168.8.2")))
+        buildConfigField("int", "JIELIAN_PORT", cfg("jielian", "port", "8001"))
+        buildConfigField("String", "JIELIAN_RTSP", quote(cfg("jielian", "rtsp_url", "rtsp://192.168.8.2:554/H264Stream")))
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation(project(":protocol"))
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-exoplayer-rtsp:1.4.1")
+    implementation("androidx.media3:media3-ui:1.4.1")
+
+    testImplementation("junit:junit:4.13.2")
+}
