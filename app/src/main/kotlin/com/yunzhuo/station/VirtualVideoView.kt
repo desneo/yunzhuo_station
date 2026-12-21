@@ -224,11 +224,11 @@ class VirtualVideoView @JvmOverloads constructor(
             canvas.drawLine(rx, ry + gap, rx, ry + arm, reticlePaint)
 
             val lensLabel = when {
-                !s.model.hasDualLens -> "虚拟仿真视频 · 捷联单光"
-                isTele -> "虚拟仿真视频 · 长焦 (TELE 2.4x)"
-                else -> "虚拟仿真视频 · 短焦 (WIDE 1.0x)"
+                !s.model.hasDualLens -> "虚拟仿真 · 捷联单光"
+                isTele -> "虚拟仿真 · 长焦 (2.4x)"
+                else -> "虚拟仿真 · 短焦 (1.0x)"
             }
-            canvas.drawText(lensLabel, cx, dp(52f), watermarkPaint)
+            canvas.drawText(lensLabel, cx, dp(22f), watermarkPaint)
         }
     }
 }

@@ -24,13 +24,12 @@ import com.yunzhuo.station.protocol.SeekerModel
 import kotlin.math.roundToInt
 
 /**
- * 云卓 G16 横屏导引头控制主界面：
+ * 云卓 G16 横屏导引头控制主界面（大视野就近反馈 HUD 版）：
  * - 支持艾晟 D75 / 艾晟 D65 / 捷联 A2416A 三款导引头
- * - 全屏 RTSP 视频铺底（无真机时自动切换内置 45B/104B 虚拟协议仿真与实时模拟航拍画面）
- * - 显式展示目标检测、目标跟踪与框架电锁三大状态
- * - 左侧提供框架电锁、目标检测、自动锁定（联动）与长短焦切换
- * - 底部支持同时设定俯仰角与偏航角并按型号持久化记忆
- * - 右侧为无回弹圆形二维摇杆（绝对目标角度映射，松手保持，双击或按钮平滑归中）
+ * - 全屏 16:9 RTSP 视频铺底（无真机时自动切换内置 45B/104B 虚拟协议仿真与模拟视频）
+ * - 左下角紧贴双行操控按钮上方显式展示检测/跟踪/电锁三大状态
+ * - 底边居中超薄双轴记忆设定条（同时设置俯仰角与偏航角并持久化记忆）
+ * - 右下角紧贴无回弹圆形二维摇杆上方实时展示俯仰/偏航角度读数
  */
 class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
 
@@ -39,52 +38,45 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
     private lateinit var virtualVideoView: VirtualVideoView
     private lateinit var rtspController: RtspPlayerController
 
-    // 顶部栏
+    // 顶部角落胶囊
     private lateinit var tabD75: TextView
     private lateinit var tabD65: TextView
     private lateinit var tabJielian: TextView
+    private lateinit var txtLinkBadge: TextView
+    private lateinit var btnHudClean: TextView
+    private lateinit var btnSettings: TextView
+    private lateinit var txtToastBar: TextView
+
+    // 左下角状态胶囊 + 双行按钮簇
     private lateinit var dotDetect: View
     private lateinit var txtDetectStatus: TextView
     private lateinit var dotTrack: View
     private lateinit var txtTrackStatus: TextView
     private lateinit var dotLock: View
     private lateinit var txtLockStatus: TextView
-    private lateinit var txtLinkBadge: TextView
-    private lateinit var btnHudClean: TextView
-    private lateinit var btnSettings: TextView
-
-    // 左侧操控区
-    private lateinit var hudLeft: View
-    private lateinit var txtElockTag: TextView
-    private lateinit var btnUnlock: TextView
-    private lateinit var btnElock: TextView
+    private lateinit var dockBottomLeft: View
+    private lateinit var btnElockToggle: TextView
+    private lateinit var btnWide: TextView
+    private lateinit var btnTele: TextView
     private lateinit var btnDetect: TextView
     private lateinit var btnAutoLock: TextView
     private lateinit var btnCancelTrack: TextView
-    private lateinit var txtLensTag: TextView
-    private lateinit var btnWide: TextView
-    private lateinit var btnTele: TextView
 
-    // 右侧摇杆区
-    private lateinit var hudRight: View
+    // 底边居中双轴角度记忆设定
+    private lateinit var dockBottomCenter: View
+    private lateinit var editPitch: EditText
+    private lateinit var editYaw: EditText
+    private lateinit var btnApplyAngles: View
+    private lateinit var txtMemHint: TextView
+    private lateinit var angleStepButtons: List<View>
+
+    // 右下角实时角度胶囊 + 无回弹二维摇杆
     private lateinit var txtTelPitch: TextView
     private lateinit var txtTelYaw: TextView
-    private lateinit var txtPadTitle: TextView
-    private lateinit var txtPadNorm: TextView
+    private lateinit var dockBottomRight: View
     private lateinit var xyPadView: NonSpringXyPadView
     private lateinit var btnRecenter: TextView
     private lateinit var btnCursorLock: TextView
-
-    // 底部双轴设定区与日志条
-    private lateinit var hudBottom: View
-    private lateinit var txtAngleMem: TextView
-    private lateinit var txtAngleLimits: TextView
-    private lateinit var editPitch: EditText
-    private lateinit var editYaw: EditText
-    private lateinit var btnApplyAngles: TextView
-    private lateinit var angleStepButtons: List<View>
-    private lateinit var txtLogBar: TextView
-    private lateinit var txtVideoStatus: TextView
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var transport: SeekerTransport? = null
@@ -99,12 +91,18 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
     @Volatile
     private var telemetryHz: Int = 0
 
-    // 摇杆拖拽节流控制（避免 0x90 / 0xB1 高频拥塞）
     private var lastPadTxMs: Long = 0L
     private var lastJielianNormX: Float = 0f
     private var lastJielianNormY: Float = 0f
 
-    // 30fps 虚拟视频画布刷新定时任务
+    private val hideToastRunnable = Runnable {
+        txtToastBar.animate()
+            .alpha(0f)
+            .setDuration(220L)
+            .withEndAction { txtToastBar.visibility = View.GONE }
+            .start()
+    }
+
     private val virtualRenderLoop = object : Runnable {
         override fun run() {
             if (runMode == ConfigStore.RunMode.VIRTUAL) {
@@ -125,7 +123,7 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
 
         bindViews()
         rtspController = RtspPlayerController(this, rtspPlayerView) { status ->
-            mainHandler.post { txtVideoStatus.text = status }
+            mainHandler.post { showToast(status) }
         }
         setupListeners()
         applyModelSelection(activeModel, reconnect = true)
@@ -138,6 +136,7 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(virtualRenderLoop)
+        mainHandler.removeCallbacks(hideToastRunnable)
         rtspController.stop()
         transport?.stop()
         super.onDestroy()
@@ -158,42 +157,30 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
         tabD75 = findViewById(R.id.tabD75)
         tabD65 = findViewById(R.id.tabD65)
         tabJielian = findViewById(R.id.tabJielian)
+        txtLinkBadge = findViewById(R.id.txtLinkBadge)
+        btnHudClean = findViewById(R.id.btnHudClean)
+        btnSettings = findViewById(R.id.btnSettings)
+        txtToastBar = findViewById(R.id.txtToastBar)
+
         dotDetect = findViewById(R.id.dotDetect)
         txtDetectStatus = findViewById(R.id.txtDetectStatus)
         dotTrack = findViewById(R.id.dotTrack)
         txtTrackStatus = findViewById(R.id.txtTrackStatus)
         dotLock = findViewById(R.id.dotLock)
         txtLockStatus = findViewById(R.id.txtLockStatus)
-        txtLinkBadge = findViewById(R.id.txtLinkBadge)
-        btnHudClean = findViewById(R.id.btnHudClean)
-        btnSettings = findViewById(R.id.btnSettings)
-
-        hudLeft = findViewById(R.id.hudLeft)
-        txtElockTag = findViewById(R.id.txtElockTag)
-        btnUnlock = findViewById(R.id.btnUnlock)
-        btnElock = findViewById(R.id.btnElock)
+        dockBottomLeft = findViewById(R.id.dockBottomLeft)
+        btnElockToggle = findViewById(R.id.btnElockToggle)
+        btnWide = findViewById(R.id.btnWide)
+        btnTele = findViewById(R.id.btnTele)
         btnDetect = findViewById(R.id.btnDetect)
         btnAutoLock = findViewById(R.id.btnAutoLock)
         btnCancelTrack = findViewById(R.id.btnCancelTrack)
-        txtLensTag = findViewById(R.id.txtLensTag)
-        btnWide = findViewById(R.id.btnWide)
-        btnTele = findViewById(R.id.btnTele)
 
-        hudRight = findViewById(R.id.hudRight)
-        txtTelPitch = findViewById(R.id.txtTelPitch)
-        txtTelYaw = findViewById(R.id.txtTelYaw)
-        txtPadTitle = findViewById(R.id.txtPadTitle)
-        txtPadNorm = findViewById(R.id.txtPadNorm)
-        xyPadView = findViewById(R.id.xyPadView)
-        btnRecenter = findViewById(R.id.btnRecenter)
-        btnCursorLock = findViewById(R.id.btnCursorLock)
-
-        hudBottom = findViewById(R.id.hudBottom)
-        txtAngleMem = findViewById(R.id.txtAngleMem)
-        txtAngleLimits = findViewById(R.id.txtAngleLimits)
+        dockBottomCenter = findViewById(R.id.dockBottomCenter)
         editPitch = findViewById(R.id.editPitch)
         editYaw = findViewById(R.id.editYaw)
         btnApplyAngles = findViewById(R.id.btnApplyAngles)
+        txtMemHint = findViewById(R.id.txtMemHint)
         angleStepButtons = listOf(
             findViewById(R.id.btnPitchM5),
             findViewById(R.id.btnPitchM1),
@@ -204,8 +191,13 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
             findViewById(R.id.btnYawP1),
             findViewById(R.id.btnYawP5),
         )
-        txtLogBar = findViewById(R.id.txtLogBar)
-        txtVideoStatus = findViewById(R.id.txtVideoStatus)
+
+        txtTelPitch = findViewById(R.id.txtTelPitch)
+        txtTelYaw = findViewById(R.id.txtTelYaw)
+        dockBottomRight = findViewById(R.id.dockBottomRight)
+        xyPadView = findViewById(R.id.xyPadView)
+        btnRecenter = findViewById(R.id.btnRecenter)
+        btnCursorLock = findViewById(R.id.btnCursorLock)
     }
 
     private fun setupListeners() {
@@ -213,23 +205,22 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
         tabD65.setOnClickListener { applyModelSelection(SeekerModel.D65, reconnect = true) }
         tabJielian.setOnClickListener { applyModelSelection(SeekerModel.JIELIAN, reconnect = true) }
 
+        // 纯净画面：隐藏三个操作簇，保留左下状态胶囊与右下角度胶囊
         btnHudClean.setOnClickListener {
             hudClean = !hudClean
             val vis = if (hudClean) View.GONE else View.VISIBLE
-            hudLeft.visibility = vis
-            hudRight.visibility = vis
-            hudBottom.visibility = vis
+            dockBottomLeft.visibility = vis
+            dockBottomCenter.visibility = vis
+            dockBottomRight.visibility = vis
             btnHudClean.text = if (hudClean) "展开" else "纯净"
         }
 
         btnSettings.setOnClickListener { showSettingsDialog() }
 
-        // 电锁开关
-        btnUnlock.setOnClickListener {
-            executePlan(SeekerCommandPlanner.planElectricLock(activeModel, lock = false))
-        }
-        btnElock.setOnClickListener {
-            executePlan(SeekerCommandPlanner.planElectricLock(activeModel, lock = true))
+        // 单键框架电锁切换
+        btnElockToggle.setOnClickListener {
+            val targetLock = !isCurrentlyElectricLocked()
+            executePlan(SeekerCommandPlanner.planElectricLock(activeModel, lock = targetLock))
         }
 
         // 目标检测 & 自动锁定（联动）
@@ -271,7 +262,7 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
             executePlan(SeekerCommandPlanner.planSwitchLens(activeModel, cur, AishengProtocol.LensMode.TELE))
         }
 
-        // 俯仰/偏航步进与统一下发
+        // 俯仰 / 偏航双轴步进与下发
         findViewById<View>(R.id.btnPitchM5).setOnClickListener { nudgeAngle(isPitch = true, delta = -5f) }
         findViewById<View>(R.id.btnPitchM1).setOnClickListener { nudgeAngle(isPitch = true, delta = -1f) }
         findViewById<View>(R.id.btnPitchP1).setOnClickListener { nudgeAngle(isPitch = true, delta = 1f) }
@@ -284,17 +275,16 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
 
         btnApplyAngles.setOnClickListener { applyBottomAngles() }
 
-        // 无回弹圆形二维摇杆回调
+        // 右下角无回弹圆形二维摇杆回调
         xyPadView.onBlockedTouch = {
-            appendLog("当前处于电锁态，请先点击左侧「解除电锁 (0x9E)」")
+            showToast("当前已电锁，请先点击左下角「已电锁」解锁")
         }
         xyPadView.listener = object : NonSpringXyPadView.OnPadChangeListener {
             override fun onPositionChanged(nx: Float, ny: Float, isFinal: Boolean) {
-                txtPadNorm.text = "%.2f, %.2f".format(nx, ny)
                 val now = System.currentTimeMillis()
                 if (activeModel.hasGimbal) {
                     if (isCurrentlyElectricLocked()) {
-                        if (isFinal) appendLog("当前处于电锁态，请先点击「解除电锁 (0x9E)」")
+                        if (isFinal) showToast("当前已电锁，请先解锁")
                         return
                     }
                     val (targetYaw, targetPitch) = activeModel.normToAngles(nx, ny)
@@ -303,9 +293,9 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
                     if (isFinal || now - lastPadTxMs >= 85L) {
                         lastPadTxMs = now
                         val desc = if (isFinal) {
-                            "TX [0x90] 松手保持指向：俯仰=%.1f° 偏航=%+.1f°".format(targetPitch, targetYaw)
+                            "0x90 保持指向：俯 %.1f° / 偏 %+.1f°".format(targetPitch, targetYaw)
                         } else {
-                            "TX [0x90] 摇杆指向：俯仰=%.1f° 偏航=%+.1f°".format(targetPitch, targetYaw)
+                            null
                         }
                         transport?.sendRawControl(
                             AishengProtocol.ControlFrame(
@@ -317,11 +307,10 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
                         )
                     }
                 } else {
-                    // 捷联 A2416A：拖拽时按增量方向发送 0xB1 移动光标，松手立即发送 0xB1(0,0) 停在当前位置
                     if (isFinal) {
                         transport?.sendRawControl(
                             AishengProtocol.ControlFrame(AishengProtocol.CMD_FRAME_MOVE, 0, 0),
-                            "TX [0xB1(0,0)] 捷联光标停止",
+                            "0xB1 捷联光标停止",
                         )
                     } else if (now - lastPadTxMs >= 70L) {
                         val dx = ((nx - lastJielianNormX) * 260f).roundToInt().coerceIn(-100, 100)
@@ -332,7 +321,7 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
                         if (dx != 0 || dy != 0) {
                             transport?.sendRawControl(
                                 AishengProtocol.ControlFrame(AishengProtocol.CMD_FRAME_MOVE, dx, dy),
-                                "TX [0xB1] 捷联光标移动 ($dx, $dy)",
+                                null,
                             )
                         }
                     }
@@ -356,7 +345,6 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
     }
 
     private fun handlePadRecenter() {
-        txtPadNorm.text = "0.00, 0.00"
         lastJielianNormX = 0f
         lastJielianNormY = 0f
         if (activeModel.hasGimbal) {
@@ -364,7 +352,7 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
         } else {
             transport?.sendRawControl(
                 AishengProtocol.ControlFrame(AishengProtocol.CMD_FRAME_MOVE, 0, 0),
-                "捷联摇杆已平滑回心",
+                "捷联光标摇杆已回中",
             )
         }
     }
@@ -378,51 +366,38 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
         editPitch.setText("%.1f".format(cfg.rememberedPitchDeg))
         editYaw.setText("%.1f".format(cfg.rememberedYawDeg))
         xyPadView.setNormalizedPosition(0f, 0f, animate = true)
-        txtPadNorm.text = "0.00, 0.00"
 
-        // 更新型号标签高亮
         styleModelTab(tabD75, model == SeekerModel.D75)
         styleModelTab(tabD65, model == SeekerModel.D65)
         styleModelTab(tabJielian, model == SeekerModel.JIELIAN)
 
-        // 按型号能力自适应 UI
         val hasGimbal = model.hasGimbal
         val hasDualLens = model.hasDualLens
 
-        btnUnlock.isEnabled = hasGimbal
-        btnElock.isEnabled = hasGimbal
-        btnUnlock.alpha = if (hasGimbal) 1f else 0.4f
-        btnElock.alpha = if (hasGimbal) 1f else 0.4f
+        btnElockToggle.isEnabled = hasGimbal
+        btnElockToggle.alpha = if (hasGimbal) 1f else 0.4f
 
         btnWide.isEnabled = hasDualLens
         btnTele.isEnabled = hasDualLens
-        btnWide.alpha = if (hasDualLens) 1f else 0.4f
-        btnTele.alpha = if (hasDualLens) 1f else 0.4f
+        btnWide.alpha = if (hasDualLens) 1f else 0.36f
+        btnTele.alpha = if (hasDualLens) 1f else 0.36f
 
         editPitch.isEnabled = hasGimbal
         editYaw.isEnabled = hasGimbal
         btnApplyAngles.isEnabled = hasGimbal
-        btnApplyAngles.alpha = if (hasGimbal) 1f else 0.4f
-        angleStepButtons.forEach {
-            it.isEnabled = hasGimbal
-            it.alpha = if (hasGimbal) 1f else 0.4f
-        }
+        dockBottomCenter.alpha = if (hasGimbal) 1f else 0.42f
+        angleStepButtons.forEach { it.isEnabled = hasGimbal }
 
         if (hasGimbal) {
-            txtPadTitle.text = "无回弹摇杆"
             xyPadView.setCardinalLabels("仰", "俯", "左", "右")
-            btnRecenter.text = "归中 0°（双击）"
+            btnRecenter.text = "归中 0°"
             btnCursorLock.visibility = View.GONE
-            txtAngleLimits.text = "俯%.0f~+%.0f 偏±%.0f".format(model.pitchMinDeg, model.pitchMaxDeg, model.yawMaxDeg)
-            updateMemoryLabel(cfg.rememberedPitchDeg, cfg.rememberedYawDeg)
+            updateMemoryHint(cfg.rememberedPitchDeg, cfg.rememberedYawDeg)
         } else {
-            txtPadTitle.text = "光标摇杆"
             xyPadView.setCardinalLabels("上", "下", "左", "右")
-            btnRecenter.text = "圆盘回中"
+            btnRecenter.text = "回中"
             btnCursorLock.visibility = View.VISIBLE
-            txtAngleMem.text = "捷联 A2416A 无云台，不支持俯仰/偏航设定"
-            txtAngleLimits.text = "固定安装"
-            txtLensTag.text = "单定焦"
+            txtMemHint.text = "无云台"
         }
 
         renderTelemetryUi(null)
@@ -440,16 +415,15 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
         if (runMode == ConfigStore.RunMode.VIRTUAL) {
             rtspPlayerView.visibility = View.GONE
             virtualVideoView.visibility = View.VISIBLE
-            txtVideoStatus.text = "SIM 30fps"
             transport = VirtualSeekerTransport(activeModel, this).also { it.start() }
             mainHandler.post(virtualRenderLoop)
-            appendLog("已启动【虚拟协议仿真】${activeModel.displayName}（45B/104B 50Hz 闭环）")
+            showToast("虚拟仿真：${activeModel.displayName} (50Hz)")
         } else {
             virtualVideoView.visibility = View.GONE
             rtspPlayerView.visibility = View.VISIBLE
             transport = TcpSeekerTransport(activeModel, cfg.host, cfg.port, this).also { it.start() }
             rtspController.start(cfg.rtspUrl)
-            appendLog("已启动【真实模式】${activeModel.displayName} TCP ${cfg.host}:${cfg.port} · RTSP ${cfg.rtspUrl}")
+            showToast("连接 ${activeModel.displayName} TCP ${cfg.host}:${cfg.port}")
         }
     }
 
@@ -477,17 +451,16 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
         )
         if (plan is SeekerCommandPlanner.PlanResult.Commands) {
             configStore.saveRememberedAngles(activeModel, pitch, yaw)
-            updateMemoryLabel(pitch, yaw)
+            updateMemoryHint(pitch, yaw)
             val (nx, ny) = activeModel.anglesToNorm(yaw, pitch)
             xyPadView.setNormalizedPosition(nx, ny, animate = true)
-            txtPadNorm.text = "%.2f, %.2f".format(nx, ny)
         }
         executePlan(plan)
     }
 
     private fun executePlan(plan: SeekerCommandPlanner.PlanResult) {
         when (plan) {
-            is SeekerCommandPlanner.PlanResult.Blocked -> appendLog("拦截：${plan.reason}")
+            is SeekerCommandPlanner.PlanResult.Blocked -> showToast(plan.reason)
             is SeekerCommandPlanner.PlanResult.Commands -> {
                 if (plan.steps.isNotEmpty()) {
                     transport?.sendPlanned(plan.steps)
@@ -501,8 +474,8 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
         return latestTelemetry?.isElectricLocked ?: true
     }
 
-    private fun updateMemoryLabel(pitch: Float, yaw: Float) {
-        txtAngleMem.text = "记忆：俯仰 %.1f° · 偏航 %+.1f°".format(pitch, yaw)
+    private fun updateMemoryHint(pitch: Float, yaw: Float) {
+        txtMemHint.text = "%.0f/%.0f".format(pitch, yaw)
     }
 
     private fun showSettingsDialog() {
@@ -543,19 +516,15 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
         dialog.show()
     }
 
-    // --- SeekerTransport.Listener 回调（工作线程 -> 主线程刷新） ---
+    // --- SeekerTransport.Listener ---
 
     override fun onConnectionChanged(connected: Boolean, summary: String) {
         linkConnected = connected
         mainHandler.post {
-            txtLinkBadge.text = if (connected) {
-                val prefix = if (runMode == ConfigStore.RunMode.VIRTUAL) "仿真" else "TCP"
-                "$prefix ${telemetryHz}Hz"
-            } else {
-                "离线"
-            }
-            txtLinkBadge.setTextColor(if (connected) Color.parseColor("#34D399") else Color.parseColor("#F87171"))
-            appendLog(summary)
+            val prefix = if (runMode == ConfigStore.RunMode.VIRTUAL) "仿真" else "TCP"
+            txtLinkBadge.text = if (connected) "$prefix ${telemetryHz}Hz" else "离线"
+            txtLinkBadge.setTextColor(Color.parseColor(if (connected) "#34D399" else "#F87171"))
+            showToast(summary)
         }
     }
 
@@ -566,36 +535,35 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
     }
 
     override fun onLog(message: String) {
-        mainHandler.post { appendLog(message) }
+        mainHandler.post { showToast(message) }
     }
 
     private fun renderTelemetryUi(frame: AishengProtocol.TelemetryFrame?) {
         val prefix = if (runMode == ConfigStore.RunMode.VIRTUAL) "仿真" else "TCP"
         txtLinkBadge.text = if (linkConnected) "$prefix ${telemetryHz}Hz" else "离线"
 
-        // 1. 显式检测状态
+        // 1. 左下角按钮上方：检测状态胶囊 + 检测按钮
         val detecting = frame?.detectionEnabled == true
         val targetCount = frame?.detectedTargetCount ?: 0
         if (!linkConnected || frame == null) {
             setDotColor(dotDetect, "#64748B")
-            txtDetectStatus.text = "等待遥测"
+            txtDetectStatus.text = "检测 离线"
             txtDetectStatus.setTextColor(Color.parseColor("#94A3B8"))
         } else if (detecting) {
             setDotColor(dotDetect, "#38BDF8")
-            txtDetectStatus.text = "识别中(${targetCount})"
+            txtDetectStatus.text = "检测 识别($targetCount)"
             txtDetectStatus.setTextColor(Color.parseColor("#38BDF8"))
         } else {
             setDotColor(dotDetect, "#64748B")
-            txtDetectStatus.text = "关闭"
+            txtDetectStatus.text = "检测 关"
             txtDetectStatus.setTextColor(Color.parseColor("#CBD5E1"))
         }
 
-        // 左侧检测按钮态
-        btnDetect.text = if (detecting) "已开启" else "已关闭"
+        btnDetect.text = if (detecting) "检测 开" else "检测 关"
         btnDetect.setBackgroundResource(if (detecting) R.drawable.bg_hud_btn_active else R.drawable.bg_hud_btn)
         btnDetect.setTextColor(Color.parseColor(if (detecting) "#0F172A" else "#CBD5E1"))
 
-        // 2. 显式跟踪状态
+        // 2. 左下角按钮上方：跟踪状态胶囊 + 自锁按钮
         val tracking = frame?.trackingValid == true
         val autoLock = frame?.autoLockEnabled == true
         when {
@@ -606,12 +574,12 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
             }
             tracking -> {
                 setDotColor(dotTrack, "#34D399")
-                txtTrackStatus.text = "已锁定 TRACK"
+                txtTrackStatus.text = "跟踪 已锁定"
                 txtTrackStatus.setTextColor(Color.parseColor("#34D399"))
             }
             autoLock -> {
                 setDotColor(dotTrack, "#FBBF24")
-                txtTrackStatus.text = "自动待锁"
+                txtTrackStatus.text = "跟踪 待锁"
                 txtTrackStatus.setTextColor(Color.parseColor("#FBBF24"))
             }
             else -> {
@@ -621,18 +589,18 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
             }
         }
 
-        // 左侧自动锁定按钮态
-        btnAutoLock.text = if (autoLock) "已开启" else "已关闭"
+        btnAutoLock.text = if (autoLock) "自锁 开" else "自锁 关"
         btnAutoLock.setBackgroundResource(if (autoLock) R.drawable.bg_hud_btn_green else R.drawable.bg_hud_btn)
         btnAutoLock.setTextColor(Color.parseColor(if (autoLock) "#0F172A" else "#CBD5E1"))
 
-        // 3. 显式电锁 / 伺服状态
+        // 3. 左下角按钮上方：电锁状态胶囊 + 单键电锁切换按钮
         if (!activeModel.hasGimbal) {
             setDotColor(dotLock, "#94A3B8")
             txtLockStatus.text = "捷联固定"
             txtLockStatus.setTextColor(Color.parseColor("#CBD5E1"))
-            txtElockTag.text = "无框架"
-            txtElockTag.setTextColor(Color.parseColor("#94A3B8"))
+            btnElockToggle.text = "无框架"
+            btnElockToggle.setBackgroundResource(R.drawable.bg_hud_btn)
+            btnElockToggle.setTextColor(Color.parseColor("#94A3B8"))
             xyPadView.padEnabled = true
         } else {
             val locked = frame?.isElectricLocked ?: true
@@ -642,37 +610,42 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
                 setDotColor(dotLock, "#FBBF24")
                 txtLockStatus.text = servoLabel
                 txtLockStatus.setTextColor(Color.parseColor("#FBBF24"))
-                txtElockTag.text = "已电锁"
-                txtElockTag.setTextColor(Color.parseColor("#FBBF24"))
-                btnElock.setBackgroundResource(R.drawable.bg_hud_btn_amber)
-                btnElock.setTextColor(Color.parseColor("#0F172A"))
-                btnUnlock.setBackgroundResource(R.drawable.bg_hud_btn)
-                btnUnlock.setTextColor(Color.parseColor("#E2E8F0"))
+                btnElockToggle.text = "🔒 已电锁"
+                btnElockToggle.setBackgroundResource(R.drawable.bg_hud_btn_amber)
+                btnElockToggle.setTextColor(Color.parseColor("#0F172A"))
             } else {
                 setDotColor(dotLock, "#34D399")
                 txtLockStatus.text = "已解锁·$servoLabel"
                 txtLockStatus.setTextColor(Color.parseColor("#34D399"))
-                txtElockTag.text = "已解锁"
-                txtElockTag.setTextColor(Color.parseColor("#34D399"))
-                btnUnlock.setBackgroundResource(R.drawable.bg_hud_btn_green)
-                btnUnlock.setTextColor(Color.parseColor("#0F172A"))
-                btnElock.setBackgroundResource(R.drawable.bg_hud_btn)
-                btnElock.setTextColor(Color.parseColor("#E2E8F0"))
+                btnElockToggle.text = "🔓 已解锁"
+                btnElockToggle.setBackgroundResource(R.drawable.bg_hud_btn_green)
+                btnElockToggle.setTextColor(Color.parseColor("#0F172A"))
             }
         }
 
-        // 4. 长短焦镜头回显
+        // 4. 长短焦分段开关
         if (activeModel.hasDualLens) {
             val lens = frame?.lensMode ?: AishengProtocol.LensMode.WIDE
             val isTele = lens == AishengProtocol.LensMode.TELE
-            txtLensTag.text = if (isTele) "长焦" else "短焦"
-            btnWide.setBackgroundResource(if (!isTele) R.drawable.bg_hud_btn_active else R.drawable.bg_hud_btn)
-            btnWide.setTextColor(Color.parseColor(if (!isTele) "#0F172A" else "#E2E8F0"))
-            btnTele.setBackgroundResource(if (isTele) R.drawable.bg_hud_btn_active else R.drawable.bg_hud_btn)
-            btnTele.setTextColor(Color.parseColor(if (isTele) "#0F172A" else "#E2E8F0"))
+            if (!isTele) {
+                btnWide.setBackgroundResource(R.drawable.bg_hud_btn_active)
+                btnWide.setTextColor(Color.parseColor("#0F172A"))
+                btnTele.background = null
+                btnTele.setTextColor(Color.parseColor("#CBD5E1"))
+            } else {
+                btnTele.setBackgroundResource(R.drawable.bg_hud_btn_active)
+                btnTele.setTextColor(Color.parseColor("#0F172A"))
+                btnWide.background = null
+                btnWide.setTextColor(Color.parseColor("#CBD5E1"))
+            }
+        } else {
+            btnWide.background = null
+            btnTele.background = null
+            btnWide.setTextColor(Color.parseColor("#64748B"))
+            btnTele.setTextColor(Color.parseColor("#64748B"))
         }
 
-        // 5. 实时姿态读数
+        // 5. 右下角摇杆上方：实时俯仰/偏航角度胶囊
         if (!activeModel.hasGimbal) {
             txtTelPitch.text = "固定"
             txtTelYaw.text = "固定"
@@ -706,7 +679,13 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
         enableImmersiveFullscreen()
     }
 
-    private fun appendLog(msg: String) {
-        txtLogBar.text = msg
+    private fun showToast(msg: String) {
+        if (msg.isBlank()) return
+        mainHandler.removeCallbacks(hideToastRunnable)
+        txtToastBar.animate().cancel()
+        txtToastBar.text = msg
+        txtToastBar.alpha = 1f
+        txtToastBar.visibility = View.VISIBLE
+        mainHandler.postDelayed(hideToastRunnable, 2400L)
     }
 }

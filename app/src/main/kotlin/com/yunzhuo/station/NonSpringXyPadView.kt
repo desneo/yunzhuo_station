@@ -189,11 +189,11 @@ class NonSpringXyPadView @JvmOverloads constructor(
             cy,
             outerRadius.coerceAtLeast(1f),
             intArrayOf(
-                Color.parseColor("#EB1E293B"),
-                Color.parseColor("#F50F172A"),
-                Color.parseColor("#FA020617"),
+                Color.parseColor("#6B0F172A"),
+                Color.parseColor("#AD0A0F1A"),
+                Color.parseColor("#D1020617"),
             ),
-            floatArrayOf(0f, 0.72f, 1f),
+            floatArrayOf(0f, 0.76f, 1f),
             Shader.TileMode.CLAMP,
         )
     }
