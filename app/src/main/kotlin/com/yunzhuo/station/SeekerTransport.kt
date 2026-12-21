@@ -138,6 +138,8 @@ class TcpSeekerTransport(
     @Volatile
     private var socket: Socket? = null
     @Volatile
+    private var connectingSocket: Socket? = null
+    @Volatile
     private var currentHz: Int = 0
     @Volatile
     private var lastNonHeartbeatCmd: Int = -1
@@ -152,7 +154,6 @@ class TcpSeekerTransport(
         if (!running.compareAndSet(false, true)) return
         parser.reset()
         rxCounter.set(0)
-        listener.onConnectionChanged(false, "正在连接 TCP $host:$port...")
 
         rxThread = Thread({ rxLoop() }, "seeker-tcp-rx").apply {
             isDaemon = true
@@ -285,24 +286,40 @@ class TcpSeekerTransport(
     }
 
     private fun ensureConnected(): Socket? {
+        if (!running.get()) return null
         val current = socket
         if (current != null && current.isConnected && !current.isClosed) return current
+        val s = Socket()
+        connectingSocket = s
         return try {
-            val s = Socket()
             s.tcpNoDelay = true
             s.soTimeout = 200
             s.connect(InetSocketAddress(host, port), 2000)
+            connectingSocket = null
+            if (!running.get()) {
+                runCatching { s.close() }
+                return null
+            }
             parser.reset()
             socket = s
-            listener.onConnectionChanged(true, "TCP $host:$port")
+            listener.onConnectionChanged(true, "TCP $host:$port 已连接")
             s
-        } catch (e: IOException) {
-            listener.onConnectionChanged(false, "TCP 未连接 ($host:$port)")
+        } catch (_: IOException) {
+            connectingSocket = null
+            runCatching { s.close() }
+            if (running.get()) {
+                listener.onConnectionChanged(false, "TCP 未连接 ($host:$port)")
+            }
             null
         }
     }
 
     private fun closeSocket() {
+        val pending = connectingSocket
+        connectingSocket = null
+        if (pending != null) {
+            runCatching { pending.close() }
+        }
         val s = socket
         socket = null
         if (s != null) {

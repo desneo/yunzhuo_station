@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
  * - 底边居中超薄双轴记忆设定条（同时设置俯仰角与偏航角并持久化记忆）
  * - 右下角紧贴无回弹圆形二维摇杆上方实时展示俯仰/偏航角度读数
  */
-class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
+class MainActivity : AppCompatActivity() {
 
     private lateinit var configStore: ConfigStore
     private lateinit var rtspPlayerView: PlayerView
@@ -83,12 +83,11 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
     private var activeModel: SeekerModel = SeekerModel.D75
     private var runMode: ConfigStore.RunMode = ConfigStore.RunMode.VIRTUAL
     private var hudClean = false
+    private var sessionGeneration: Long = 0L
+    private var lastReportedConnected: Boolean? = null
 
-    @Volatile
     private var latestTelemetry: AishengProtocol.TelemetryFrame? = null
-    @Volatile
     private var linkConnected: Boolean = false
-    @Volatile
     private var telemetryHz: Int = 0
 
     private var lastPadTxMs: Long = 0L
@@ -135,6 +134,7 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
     }
 
     override fun onDestroy() {
+        sessionGeneration++
         mainHandler.removeCallbacks(virtualRenderLoop)
         mainHandler.removeCallbacks(hideToastRunnable)
         rtspController.stop()
@@ -201,9 +201,9 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
     }
 
     private fun setupListeners() {
-        tabD75.setOnClickListener { applyModelSelection(SeekerModel.D75, reconnect = true) }
-        tabD65.setOnClickListener { applyModelSelection(SeekerModel.D65, reconnect = true) }
-        tabJielian.setOnClickListener { applyModelSelection(SeekerModel.JIELIAN, reconnect = true) }
+        tabD75.setOnClickListener { onModelTabClicked(SeekerModel.D75) }
+        tabD65.setOnClickListener { onModelTabClicked(SeekerModel.D65) }
+        tabJielian.setOnClickListener { onModelTabClicked(SeekerModel.JIELIAN) }
 
         // 纯净画面：隐藏三个操作簇，保留左下状态胶囊与右下角度胶囊
         btnHudClean.setOnClickListener {
@@ -357,6 +357,11 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
         }
     }
 
+    private fun onModelTabClicked(model: SeekerModel) {
+        if (model == activeModel) return
+        applyModelSelection(model, reconnect = true)
+    }
+
     private fun applyModelSelection(model: SeekerModel, reconnect: Boolean) {
         activeModel = model
         configStore.activeModel = model
@@ -406,24 +411,57 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
         }
     }
 
+    private fun createSessionListener(gen: Long): SeekerTransport.Listener =
+        object : SeekerTransport.Listener {
+            override fun onConnectionChanged(connected: Boolean, summary: String) {
+                mainHandler.post {
+                    if (gen != sessionGeneration) return@post
+                    handleConnectionChanged(connected, summary)
+                }
+            }
+
+            override fun onTelemetry(frame: AishengProtocol.TelemetryFrame, hz: Int) {
+                mainHandler.post {
+                    if (gen != sessionGeneration) return@post
+                    latestTelemetry = frame
+                    telemetryHz = hz
+                    renderTelemetryUi(frame)
+                }
+            }
+
+            override fun onLog(message: String) {
+                mainHandler.post {
+                    if (gen != sessionGeneration) return@post
+                    showToast(message)
+                }
+            }
+        }
+
     private fun restartSession() {
+        val gen = ++sessionGeneration
+        lastReportedConnected = null
+        linkConnected = false
+        telemetryHz = 0
+        latestTelemetry = null
+
         mainHandler.removeCallbacks(virtualRenderLoop)
         rtspController.stop()
         transport?.stop()
+        renderTelemetryUi(null)
 
+        val sessionListener = createSessionListener(gen)
         val cfg = configStore.loadModelConfig(activeModel)
         if (runMode == ConfigStore.RunMode.VIRTUAL) {
             rtspPlayerView.visibility = View.GONE
             virtualVideoView.visibility = View.VISIBLE
-            transport = VirtualSeekerTransport(activeModel, this).also { it.start() }
+            transport = VirtualSeekerTransport(activeModel, sessionListener).also { it.start() }
             mainHandler.post(virtualRenderLoop)
-            showToast("虚拟仿真：${activeModel.displayName} (50Hz)")
         } else {
             virtualVideoView.visibility = View.GONE
             rtspPlayerView.visibility = View.VISIBLE
-            transport = TcpSeekerTransport(activeModel, cfg.host, cfg.port, this).also { it.start() }
+            transport = TcpSeekerTransport(activeModel, cfg.host, cfg.port, sessionListener).also { it.start() }
             rtspController.start(cfg.rtspUrl)
-            showToast("连接 ${activeModel.displayName} TCP ${cfg.host}:${cfg.port}")
+            showToast("正在连接 ${activeModel.displayName} (${cfg.host}:${cfg.port})")
         }
     }
 
@@ -516,26 +554,21 @@ class MainActivity : AppCompatActivity(), SeekerTransport.Listener {
         dialog.show()
     }
 
-    // --- SeekerTransport.Listener ---
+    // --- 当前会话状态回调（已通过 sessionGeneration 在主线程串行校验） ---
 
-    override fun onConnectionChanged(connected: Boolean, summary: String) {
+    private fun handleConnectionChanged(connected: Boolean, summary: String) {
         linkConnected = connected
-        mainHandler.post {
-            val prefix = if (runMode == ConfigStore.RunMode.VIRTUAL) "仿真" else "TCP"
-            txtLinkBadge.text = if (connected) "$prefix ${telemetryHz}Hz" else "离线"
-            txtLinkBadge.setTextColor(Color.parseColor(if (connected) "#34D399" else "#F87171"))
+        val prefix = if (runMode == ConfigStore.RunMode.VIRTUAL) "仿真" else "TCP"
+        txtLinkBadge.text = if (connected) "$prefix ${telemetryHz}Hz" else "离线"
+        txtLinkBadge.setTextColor(Color.parseColor(if (connected) "#34D399" else "#F87171"))
+        if (!connected) {
+            renderTelemetryUi(null)
+        }
+        // 仅在连接态发生变化时弹一次提示，避免持续离线重试时周期性重复弹窗
+        if (lastReportedConnected != connected) {
+            lastReportedConnected = connected
             showToast(summary)
         }
-    }
-
-    override fun onTelemetry(frame: AishengProtocol.TelemetryFrame, hz: Int) {
-        latestTelemetry = frame
-        telemetryHz = hz
-        mainHandler.post { renderTelemetryUi(frame) }
-    }
-
-    override fun onLog(message: String) {
-        mainHandler.post { showToast(message) }
     }
 
     private fun renderTelemetryUi(frame: AishengProtocol.TelemetryFrame?) {

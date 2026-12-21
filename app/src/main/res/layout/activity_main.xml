@@ -123,26 +123,29 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- 顶部中央自动淡出轻提示（无操作时完全隐藏不占位） -->
+    <!-- 屏幕中央自动淡出消息弹框（不拦截触控，无消息时隐藏） -->
     <TextView
         android:id="@+id/txtToastBar"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="8dp"
+        android:layout_gravity="center"
         android:alpha="0"
         android:background="@drawable/bg_hud_pill"
+        android:clickable="false"
+        android:elevation="8dp"
         android:ellipsize="end"
+        android:focusable="false"
         android:fontFamily="monospace"
-        android:maxWidth="360dp"
-        android:maxLines="1"
-        android:paddingStart="10dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="4dp"
+        android:maxWidth="380dp"
+        android:maxLines="2"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp"
         android:text=""
-        android:textColor="#BAE6FD"
-        android:textSize="10.5sp"
+        android:textColor="#E0F2FE"
+        android:textSize="12sp"
+        android:textStyle="bold"
         android:visibility="gone" />
 
     <!-- ② 左下角组合：上方紧贴三大显式状态胶囊 + 下方双行紧凑核心按钮 -->

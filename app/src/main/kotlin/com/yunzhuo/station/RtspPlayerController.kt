@@ -27,30 +27,35 @@ class RtspPlayerController(
     private var player: ExoPlayer? = null
     private var currentUrl: String? = null
     private var started = false
+    private var sessionToken = 0L
+    private var offlineNotified = false
 
     private val retryRunnable = Runnable {
         val url = currentUrl
         if (started && !url.isNullOrBlank()) {
-            startInternal(url)
+            startInternal(url, sessionToken)
         }
     }
 
     fun start(rtspUrl: String) {
         currentUrl = rtspUrl
         started = true
+        sessionToken++
+        offlineNotified = false
         mainHandler.removeCallbacks(retryRunnable)
-        startInternal(rtspUrl)
+        startInternal(rtspUrl, sessionToken)
     }
 
     fun stop() {
         started = false
+        sessionToken++
+        offlineNotified = false
         mainHandler.removeCallbacks(retryRunnable)
         releasePlayer()
     }
 
-    private fun startInternal(rtspUrl: String) {
+    private fun startInternal(rtspUrl: String, token: Long) {
         releasePlayer()
-        onStatusChanged("RTSP 连接中...")
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(150, 400, 80, 120)
@@ -62,16 +67,21 @@ class RtspPlayerController(
 
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (!started || token != sessionToken) return
                 when (playbackState) {
-                    Player.STATE_READY -> onStatusChanged("RTSP 播放中")
-                    Player.STATE_BUFFERING -> onStatusChanged("RTSP 缓冲中...")
-                    Player.STATE_ENDED -> scheduleRetry("RTSP 流结束，重连中...")
+                    Player.STATE_READY -> {
+                        offlineNotified = false
+                        onStatusChanged("RTSP 播放中")
+                    }
+                    Player.STATE_BUFFERING -> Unit
+                    Player.STATE_ENDED -> scheduleRetry(token, "RTSP 流中断，后台重连中")
                     Player.STATE_IDLE -> Unit
                 }
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                scheduleRetry("RTSP 异常(${error.errorCodeName})，2s后重试")
+                if (!started || token != sessionToken) return
+                scheduleRetry(token, "RTSP 连接失败(${error.errorCodeName})，后台重试中")
             }
         })
 
@@ -87,12 +97,14 @@ class RtspPlayerController(
         exo.playWhenReady = true
     }
 
-    private fun scheduleRetry(msg: String) {
-        onStatusChanged(msg)
-        mainHandler.removeCallbacks(retryRunnable)
-        if (started) {
-            mainHandler.postDelayed(retryRunnable, 2000L)
+    private fun scheduleRetry(token: Long, msg: String) {
+        if (!started || token != sessionToken) return
+        if (!offlineNotified) {
+            offlineNotified = true
+            onStatusChanged(msg)
         }
+        mainHandler.removeCallbacks(retryRunnable)
+        mainHandler.postDelayed(retryRunnable, 2000L)
     }
 
     private fun releasePlayer() {
