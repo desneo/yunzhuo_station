@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -42,3 +45,15 @@ jobs:
           name: yunzhuo-station-apk
           path: dist/yunzhuo-station-debug.apk
           retention-days: 30
+
+      - name: Publish latest Debug APK release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest dist/yunzhuo-station-debug.apk --clobber
+          else
+            gh release create latest dist/yunzhuo-station-debug.apk \
+              --title "Latest Debug APK" \
+              --notes "自动构建的云卓 G16 导引头控制软件 Debug APK"
+          fi
