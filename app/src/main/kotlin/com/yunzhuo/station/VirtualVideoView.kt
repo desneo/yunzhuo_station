@@ -228,7 +228,7 @@ class VirtualVideoView @JvmOverloads constructor(
                 isTele -> "虚拟仿真 · 长焦 (2.4x)"
                 else -> "虚拟仿真 · 短焦 (1.0x)"
             }
-            canvas.drawText(lensLabel, cx, dp(22f), watermarkPaint)
+            canvas.drawText(lensLabel, cx, dp(34f), watermarkPaint)
         }
     }
 }

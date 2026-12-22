@@ -21,28 +21,28 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- ① 左上角：三款机型切换胶囊（顶部中央完全留白给视频） -->
+    <!-- ① 左上角（内收安全区 22dp / 18dp）：三款机型切换 -->
     <LinearLayout
         android:layout_width="wrap_content"
-        android:layout_height="28dp"
+        android:layout_height="32dp"
         android:layout_gravity="top|start"
-        android:layout_marginStart="8dp"
-        android:layout_marginTop="6dp"
+        android:layout_marginStart="22dp"
+        android:layout_marginTop="18dp"
         android:background="@drawable/bg_hud_glass"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="2dp">
+        android:padding="2.5dp">
 
         <TextView
             android:id="@+id/tabD75"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
             android:text="D75"
             android:textColor="#0F172A"
-            android:textSize="11sp"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -51,11 +51,11 @@
             android:layout_height="match_parent"
             android:layout_marginStart="2dp"
             android:gravity="center"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
             android:text="D65"
             android:textColor="#CBD5E1"
-            android:textSize="11sp"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -64,21 +64,21 @@
             android:layout_height="match_parent"
             android:layout_marginStart="2dp"
             android:gravity="center"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
             android:text="捷联"
             android:textColor="#CBD5E1"
-            android:textSize="11sp"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- 右上角：链路频率 + 纯净 + 设置 -->
+    <!-- 右上角（内收安全区 22dp / 18dp）：仅保留链路频率 + 设置按钮 -->
     <LinearLayout
         android:layout_width="wrap_content"
-        android:layout_height="28dp"
+        android:layout_height="32dp"
         android:layout_gravity="top|end"
-        android:layout_marginTop="6dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginTop="18dp"
+        android:layout_marginEnd="22dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -89,37 +89,23 @@
             android:background="@drawable/bg_hud_glass"
             android:fontFamily="monospace"
             android:gravity="center"
-            android:paddingStart="7dp"
-            android:paddingEnd="7dp"
+            android:paddingStart="9dp"
+            android:paddingEnd="9dp"
             android:text="仿真 50Hz"
             android:textColor="#34D399"
-            android:textSize="10.5sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/btnHudClean"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:layout_marginStart="4dp"
-            android:background="@drawable/bg_hud_btn"
-            android:gravity="center"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:text="纯净"
-            android:textColor="#E2E8F0"
             android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnSettings"
-            android:layout_width="30dp"
+            android:layout_width="36dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/bg_hud_btn"
             android:gravity="center"
             android:text="⚙"
             android:textColor="#E2E8F0"
-            android:textSize="13sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -148,21 +134,20 @@
         android:textStyle="bold"
         android:visibility="gone" />
 
-    <!-- ② 左下角组合：上方紧贴三大显式状态胶囊 + 下方双行紧凑核心按钮 -->
+    <!-- ② 左下角（内收安全区 22dp / 18dp）：上方三大显式状态胶囊 + 下方双行紧凑核心按钮 -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|start"
-        android:layout_marginStart="8dp"
-        android:layout_marginBottom="8dp"
+        android:layout_marginStart="22dp"
+        android:layout_marginBottom="18dp"
         android:orientation="vertical">
 
-        <!-- 调整 1：检测 / 跟踪 / 电锁三大显式状态紧贴按钮正上方（纯净模式常驻） -->
         <LinearLayout
             android:id="@+id/statusPillsRow"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp"
+            android:layout_marginBottom="5dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -240,14 +225,13 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
-                    android:text="已电锁"
-                    android:textColor="#FBBF24"
+                    android:text="已解锁·自稳"
+                    android:textColor="#34D399"
                     android:textSize="10sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 左下角双行核心功能按钮簇 -->
         <LinearLayout
             android:id="@+id/dockBottomLeft"
             android:layout_width="196dp"
@@ -256,7 +240,6 @@
             android:orientation="vertical"
             android:padding="5dp">
 
-            <!-- 第一行：单键电锁切换 + 长短焦分段开关 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="32dp"
@@ -267,9 +250,9 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_hud_btn_amber"
+                    android:background="@drawable/bg_hud_btn_green"
                     android:gravity="center"
-                    android:text="🔒 已电锁"
+                    android:text="🔓 已解锁"
                     android:textColor="#0F172A"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -309,7 +292,6 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 第二行：目标检测 + 自动锁定（联动） + 脱锁 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="32dp"
@@ -357,15 +339,13 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- ③ 底边居中：超薄俯仰 / 偏航双轴记忆设定条（使用 bottom 对齐确保左右非对称边距精确生效，与左下按钮和右下摇杆保留清晰间距） -->
+    <!-- ③ 底边居中（收窄固定宽度 248dp，底边距 18dp，两侧留出充裕视野） -->
     <LinearLayout
         android:id="@+id/dockBottomCenter"
-        android:layout_width="match_parent"
+        android:layout_width="248dp"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:layout_marginStart="224dp"
-        android:layout_marginEnd="162dp"
-        android:layout_marginBottom="8dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="18dp"
         android:background="@drawable/bg_hud_glass"
         android:orientation="horizontal"
         android:padding="5dp">
@@ -384,7 +364,7 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="16dp"
+                    android:layout_width="14dp"
                     android:layout_height="wrap_content"
                     android:gravity="center"
                     android:text="俯"
@@ -394,7 +374,7 @@
 
                 <TextView
                     android:id="@+id/btnPitchM5"
-                    android:layout_width="25dp"
+                    android:layout_width="24dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="2dp"
                     android:background="@drawable/bg_hud_btn"
@@ -406,7 +386,7 @@
 
                 <TextView
                     android:id="@+id/btnPitchM1"
-                    android:layout_width="25dp"
+                    android:layout_width="24dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="2dp"
                     android:background="@drawable/bg_hud_btn"
@@ -437,7 +417,7 @@
 
                 <TextView
                     android:id="@+id/btnPitchP1"
-                    android:layout_width="25dp"
+                    android:layout_width="24dp"
                     android:layout_height="match_parent"
                     android:background="@drawable/bg_hud_btn"
                     android:gravity="center"
@@ -448,7 +428,7 @@
 
                 <TextView
                     android:id="@+id/btnPitchP5"
-                    android:layout_width="25dp"
+                    android:layout_width="24dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="2dp"
                     android:background="@drawable/bg_hud_btn"
@@ -468,7 +448,7 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="16dp"
+                    android:layout_width="14dp"
                     android:layout_height="wrap_content"
                     android:gravity="center"
                     android:text="偏"
@@ -478,7 +458,7 @@
 
                 <TextView
                     android:id="@+id/btnYawM5"
-                    android:layout_width="25dp"
+                    android:layout_width="24dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="2dp"
                     android:background="@drawable/bg_hud_btn"
@@ -490,7 +470,7 @@
 
                 <TextView
                     android:id="@+id/btnYawM1"
-                    android:layout_width="25dp"
+                    android:layout_width="24dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="2dp"
                     android:background="@drawable/bg_hud_btn"
@@ -521,7 +501,7 @@
 
                 <TextView
                     android:id="@+id/btnYawP1"
-                    android:layout_width="25dp"
+                    android:layout_width="24dp"
                     android:layout_height="match_parent"
                     android:background="@drawable/bg_hud_btn"
                     android:gravity="center"
@@ -532,7 +512,7 @@
 
                 <TextView
                     android:id="@+id/btnYawP5"
-                    android:layout_width="25dp"
+                    android:layout_width="24dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="2dp"
                     android:background="@drawable/bg_hud_btn"
@@ -544,10 +524,10 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 统一下发并显示记忆值按钮 -->
+        <!-- 紧凑设定与记忆值按钮 -->
         <LinearLayout
             android:id="@+id/btnApplyAngles"
-            android:layout_width="48dp"
+            android:layout_width="44dp"
             android:layout_height="60dp"
             android:layout_marginStart="4dp"
             android:background="@drawable/bg_hud_btn_active"
@@ -574,108 +554,109 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- ④ 右下角组合：上方紧贴实时俯仰/偏航角度胶囊 + 归中按钮 + 无外框半透明圆形摇杆 -->
+    <!-- ④ 右下角（内收安全区 22dp / 18dp）：左侧实体「归中 0°」按钮 + 右侧实时角度胶囊与圆形摇杆 -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="8dp"
-        android:layout_marginBottom="8dp"
-        android:gravity="end"
-        android:orientation="vertical">
+        android:layout_marginEnd="22dp"
+        android:layout_marginBottom="18dp"
+        android:gravity="bottom"
+        android:orientation="horizontal">
 
-        <!-- 调整 2：实时俯仰/偏航角度胶囊紧贴摇杆正上方（纯净模式常驻） -->
+        <!-- 摇杆左下角高辨识度实体按钮（与上方深色只读角度胶囊明确区分） -->
         <LinearLayout
-            android:id="@+id/attitudePill"
             android:layout_width="wrap_content"
-            android:layout_height="22dp"
-            android:layout_marginBottom="4dp"
-            android:background="@drawable/bg_hud_pill"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp">
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:layout_marginBottom="2dp"
+            android:gravity="end"
+            android:orientation="vertical">
 
             <TextView
+                android:id="@+id/btnCursorLock"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="俯 "
-                android:textColor="#CBD5E1"
-                android:textSize="10sp" />
+                android:layout_height="30dp"
+                android:layout_marginBottom="5dp"
+                android:background="@drawable/bg_hud_btn_green"
+                android:elevation="3dp"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="光标锁"
+                android:textColor="#0F172A"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <TextView
-                android:id="@+id/txtTelPitch"
+                android:id="@+id/btnRecenter"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:text="0.0°"
-                android:textColor="#38BDF8"
-                android:textSize="10.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=" | 偏 "
-                android:textColor="#94A3B8"
-                android:textSize="10sp" />
-
-            <TextView
-                android:id="@+id/txtTelYaw"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:text="+0.0°"
-                android:textColor="#38BDF8"
-                android:textSize="10.5sp"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_hud_btn_recenter"
+                android:elevation="3dp"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="⌖ 归中 0°"
+                android:textColor="#0F172A"
+                android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 摇杆与归中胶囊（纯净模式下隐藏） -->
+        <!-- 实时俯仰/偏航角度胶囊紧贴圆形摇杆正上方 -->
         <LinearLayout
-            android:id="@+id/dockBottomRight"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="center_horizontal"
             android:orientation="vertical">
 
             <LinearLayout
+                android:id="@+id/attitudePill"
                 android:layout_width="wrap_content"
-                android:layout_height="24dp"
-                android:layout_marginBottom="4dp"
+                android:layout_height="22dp"
+                android:layout_marginBottom="6dp"
+                android:background="@drawable/bg_hud_pill"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp">
 
                 <TextView
-                    android:id="@+id/btnRecenter"
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/bg_hud_pill"
-                    android:gravity="center"
-                    android:paddingStart="9dp"
-                    android:paddingEnd="9dp"
-                    android:text="归中 0°"
+                    android:layout_height="wrap_content"
+                    android:text="俯 "
+                    android:textColor="#CBD5E1"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/txtTelPitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:text="0.0°"
                     android:textColor="#38BDF8"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/btnCursorLock"
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/bg_hud_pill"
-                    android:gravity="center"
-                    android:paddingStart="9dp"
-                    android:paddingEnd="9dp"
-                    android:text="光标锁"
-                    android:textColor="#34D399"
+                    android:layout_height="wrap_content"
+                    android:text=" | 偏 "
+                    android:textColor="#94A3B8"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/txtTelYaw"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:text="+0.0°"
+                    android:textColor="#38BDF8"
                     android:textSize="10.5sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
+                    android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- 无外框半透明圆形无回弹二维摇杆 -->
             <com.yunzhuo.station.NonSpringXyPadView
                 android:id="@+id/xyPadView"
                 android:layout_width="132dp"

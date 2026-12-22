@@ -43,7 +43,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tabD65: TextView
     private lateinit var tabJielian: TextView
     private lateinit var txtLinkBadge: TextView
-    private lateinit var btnHudClean: TextView
     private lateinit var btnSettings: TextView
     private lateinit var txtToastBar: TextView
 
@@ -54,7 +53,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var txtTrackStatus: TextView
     private lateinit var dotLock: View
     private lateinit var txtLockStatus: TextView
-    private lateinit var dockBottomLeft: View
     private lateinit var btnElockToggle: TextView
     private lateinit var btnWide: TextView
     private lateinit var btnTele: TextView
@@ -70,10 +68,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var txtMemHint: TextView
     private lateinit var angleStepButtons: List<View>
 
-    // 右下角实时角度胶囊 + 无回弹二维摇杆
+    // 右下角实时角度胶囊 + 无回弹二维摇杆 + 归中实体按钮
     private lateinit var txtTelPitch: TextView
     private lateinit var txtTelYaw: TextView
-    private lateinit var dockBottomRight: View
     private lateinit var xyPadView: NonSpringXyPadView
     private lateinit var btnRecenter: TextView
     private lateinit var btnCursorLock: TextView
@@ -82,7 +79,6 @@ class MainActivity : AppCompatActivity() {
     private var transport: SeekerTransport? = null
     private var activeModel: SeekerModel = SeekerModel.D75
     private var runMode: ConfigStore.RunMode = ConfigStore.RunMode.VIRTUAL
-    private var hudClean = false
     private var sessionGeneration: Long = 0L
     private var lastReportedConnected: Boolean? = null
     private var startupSyncDoneForSession: Boolean = false
@@ -159,7 +155,6 @@ class MainActivity : AppCompatActivity() {
         tabD65 = findViewById(R.id.tabD65)
         tabJielian = findViewById(R.id.tabJielian)
         txtLinkBadge = findViewById(R.id.txtLinkBadge)
-        btnHudClean = findViewById(R.id.btnHudClean)
         btnSettings = findViewById(R.id.btnSettings)
         txtToastBar = findViewById(R.id.txtToastBar)
 
@@ -169,7 +164,6 @@ class MainActivity : AppCompatActivity() {
         txtTrackStatus = findViewById(R.id.txtTrackStatus)
         dotLock = findViewById(R.id.dotLock)
         txtLockStatus = findViewById(R.id.txtLockStatus)
-        dockBottomLeft = findViewById(R.id.dockBottomLeft)
         btnElockToggle = findViewById(R.id.btnElockToggle)
         btnWide = findViewById(R.id.btnWide)
         btnTele = findViewById(R.id.btnTele)
@@ -195,7 +189,6 @@ class MainActivity : AppCompatActivity() {
 
         txtTelPitch = findViewById(R.id.txtTelPitch)
         txtTelYaw = findViewById(R.id.txtTelYaw)
-        dockBottomRight = findViewById(R.id.dockBottomRight)
         xyPadView = findViewById(R.id.xyPadView)
         btnRecenter = findViewById(R.id.btnRecenter)
         btnCursorLock = findViewById(R.id.btnCursorLock)
@@ -205,16 +198,6 @@ class MainActivity : AppCompatActivity() {
         tabD75.setOnClickListener { onModelTabClicked(SeekerModel.D75) }
         tabD65.setOnClickListener { onModelTabClicked(SeekerModel.D65) }
         tabJielian.setOnClickListener { onModelTabClicked(SeekerModel.JIELIAN) }
-
-        // 纯净画面：隐藏三个操作簇，保留左下状态胶囊与右下角度胶囊
-        btnHudClean.setOnClickListener {
-            hudClean = !hudClean
-            val vis = if (hudClean) View.GONE else View.VISIBLE
-            dockBottomLeft.visibility = vis
-            dockBottomCenter.visibility = vis
-            dockBottomRight.visibility = vis
-            btnHudClean.text = if (hudClean) "展开" else "纯净"
-        }
 
         btnSettings.setOnClickListener { showSettingsDialog() }
 
@@ -396,12 +379,12 @@ class MainActivity : AppCompatActivity() {
 
         if (hasGimbal) {
             xyPadView.setCardinalLabels("仰", "俯", "左", "右")
-            btnRecenter.text = "归中 0°"
+            btnRecenter.text = "⌖ 归中 0°"
             btnCursorLock.visibility = View.GONE
             updateMemoryHint(cfg.rememberedPitchDeg, cfg.rememberedYawDeg)
         } else {
             xyPadView.setCardinalLabels("上", "下", "左", "右")
-            btnRecenter.text = "回中"
+            btnRecenter.text = "⌖ 回中"
             btnCursorLock.visibility = View.VISIBLE
             txtMemHint.text = "无云台"
         }
