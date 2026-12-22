@@ -38,10 +38,11 @@ interface SeekerTransport {
  */
 class VirtualSeekerTransport(
     private val model: SeekerModel,
+    private val initialLens: AishengProtocol.LensMode,
     private val listener: SeekerTransport.Listener,
 ) : SeekerTransport {
 
-    private val engine = VirtualSeekerEngine(model)
+    private val engine = VirtualSeekerEngine(model, initialLens)
     private val parser = AishengProtocol.TelemetryStreamParser()
     private val running = AtomicBoolean(false)
     private val rxCounter = AtomicInteger(0)
@@ -51,7 +52,7 @@ class VirtualSeekerTransport(
 
     override fun start() {
         if (!running.compareAndSet(false, true)) return
-        engine.resetForModel(model)
+        engine.resetForModel(model, initialLens)
         parser.reset()
         rxCounter.set(0)
         listener.onConnectionChanged(true, "虚拟仿真 ${model.displayName}")

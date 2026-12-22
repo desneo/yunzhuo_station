@@ -1,11 +1,18 @@
 package com.yunzhuo.station
 
 import android.content.Context
+import com.yunzhuo.station.protocol.AishengProtocol
+import com.yunzhuo.station.protocol.IniCodec
 import com.yunzhuo.station.protocol.SeekerModel
+import java.io.File
+import java.util.Locale
 
 /**
- * 持久化存储各导引头连接参数、运行模式（虚拟协议仿真 / 真实 TCP+RTSP）
- * 以及上次设定的俯仰角和偏航角记忆值。
+ * 基于本地标准 INI 文件（station_state.ini）的配置与状态持久化仓库。
+ *
+ * 存放于应用外部专属目录（/sdcard/Android/data/com.yunzhuo.station/files/station_state.ini），
+ * 无需申请存储权限，可直接通过 MTP 或 adb pull/push 查看与修改。
+ * 写入采用临时文件原子替换，防止异常断电损坏配置。
  */
 class ConfigStore(context: Context) {
 
@@ -23,78 +30,192 @@ class ConfigStore(context: Context) {
         val host: String,
         val port: Int,
         val rtspUrl: String,
+        val rememberedLens: AishengProtocol.LensMode,
         val rememberedPitchDeg: Float,
         val rememberedYawDeg: Float,
     )
 
-    private val prefs = context.getSharedPreferences("yunzhuo_station_prefs", Context.MODE_PRIVATE)
+    val iniFile: File = run {
+        val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
+        baseDir.mkdirs()
+        File(baseDir, "station_state.ini")
+    }
+
+    private var activeModelCache: SeekerModel = SeekerModel.fromId(BuildConfig.DEFAULT_MODEL)
+    private var runModeCache: RunMode = RunMode.fromId(BuildConfig.DEFAULT_MODE)
+    private val modelConfigs = linkedMapOf<SeekerModel, ModelConfig>()
+
+    init {
+        loadFromDiskOrInitialize()
+    }
 
     var activeModel: SeekerModel
-        get() = SeekerModel.fromId(prefs.getString("active_model", BuildConfig.DEFAULT_MODEL))
-        set(value) {
-            prefs.edit().putString("active_model", value.id).apply()
+        @Synchronized get() = activeModelCache
+        @Synchronized set(value) {
+            if (activeModelCache == value) return
+            activeModelCache = value
+            persistLocked()
         }
 
     var runMode: RunMode
-        get() = RunMode.fromId(prefs.getString("run_mode", BuildConfig.DEFAULT_MODE))
-        set(value) {
-            prefs.edit().putString("run_mode", value.id).apply()
+        @Synchronized get() = runModeCache
+        @Synchronized set(value) {
+            if (runModeCache == value) return
+            runModeCache = value
+            persistLocked()
         }
 
-    fun loadModelConfig(model: SeekerModel): ModelConfig {
-        val defHost: String
-        val defPort: Int
-        val defRtsp: String
-        val defPitch: Float
-        val defYaw: Float
-        when (model) {
-            SeekerModel.D75 -> {
-                defHost = BuildConfig.D75_HOST
-                defPort = BuildConfig.D75_PORT
-                defRtsp = BuildConfig.D75_RTSP
-                defPitch = BuildConfig.D75_PITCH
-                defYaw = BuildConfig.D75_YAW
-            }
-            SeekerModel.D65 -> {
-                defHost = BuildConfig.D65_HOST
-                defPort = BuildConfig.D65_PORT
-                defRtsp = BuildConfig.D65_RTSP
-                defPitch = BuildConfig.D65_PITCH
-                defYaw = BuildConfig.D65_YAW
-            }
-            SeekerModel.JIELIAN -> {
-                defHost = BuildConfig.JIELIAN_HOST
-                defPort = BuildConfig.JIELIAN_PORT
-                defRtsp = BuildConfig.JIELIAN_RTSP
-                defPitch = 0f
-                defYaw = 0f
-            }
+    @Synchronized
+    fun loadModelConfig(model: SeekerModel): ModelConfig =
+        modelConfigs[model] ?: defaultModelConfig(model)
+
+    @Synchronized
+    fun saveConnection(model: SeekerModel, host: String, port: Int, rtspUrl: String) {
+        val prev = loadModelConfig(model)
+        modelConfigs[model] = prev.copy(
+            host = host.trim().ifEmpty { prev.host },
+            port = port.coerceIn(1, 65535),
+            rtspUrl = rtspUrl.trim().ifEmpty { prev.rtspUrl },
+        )
+        persistLocked()
+    }
+
+    @Synchronized
+    fun saveRememberedLens(model: SeekerModel, lens: AishengProtocol.LensMode) {
+        if (!model.hasDualLens || lens == AishengProtocol.LensMode.UNKNOWN) return
+        val prev = loadModelConfig(model)
+        if (prev.rememberedLens == lens) return
+        modelConfigs[model] = prev.copy(rememberedLens = lens)
+        persistLocked()
+    }
+
+    @Synchronized
+    fun saveRememberedAngles(model: SeekerModel, pitchDeg: Float, yawDeg: Float) {
+        if (!model.hasGimbal) return
+        val clampedPitch = model.clampPitch(pitchDeg)
+        val clampedYaw = model.clampYaw(yawDeg)
+        val prev = loadModelConfig(model)
+        modelConfigs[model] = prev.copy(
+            rememberedPitchDeg = clampedPitch,
+            rememberedYawDeg = clampedYaw,
+        )
+        persistLocked()
+    }
+
+    @Synchronized
+    private fun loadFromDiskOrInitialize() {
+        for (m in SeekerModel.entries) {
+            modelConfigs[m] = defaultModelConfig(m)
         }
-        val prefix = model.id
-        return ModelConfig(
-            host = prefs.getString("${prefix}_host", defHost) ?: defHost,
-            port = prefs.getInt("${prefix}_port", defPort).coerceIn(1, 65535),
-            rtspUrl = prefs.getString("${prefix}_rtsp", defRtsp) ?: defRtsp,
-            rememberedPitchDeg = model.clampPitch(prefs.getFloat("${prefix}_pitch", defPitch)),
-            rememberedYawDeg = model.clampYaw(prefs.getFloat("${prefix}_yaw", defYaw)),
+        if (!iniFile.exists()) {
+            persistLocked()
+            return
+        }
+        val parsed = runCatching { IniCodec.parse(iniFile.readText(Charsets.UTF_8)) }.getOrNull()
+        if (parsed == null) {
+            persistLocked()
+            return
+        }
+        parsed["app"]?.let { app ->
+            activeModelCache = SeekerModel.fromId(app["active_model"] ?: BuildConfig.DEFAULT_MODEL)
+            runModeCache = RunMode.fromId(app["run_mode"] ?: BuildConfig.DEFAULT_MODE)
+        }
+        for (m in SeekerModel.entries) {
+            val sec = parsed[m.id] ?: continue
+            val def = defaultModelConfig(m)
+            val host = sec["host"]?.takeIf { it.isNotBlank() } ?: def.host
+            val port = sec["port"]?.toIntOrNull()?.coerceIn(1, 65535) ?: def.port
+            val rtsp = sec["rtsp_url"]?.takeIf { it.isNotBlank() } ?: def.rtspUrl
+            val lens = if (m.hasDualLens) IniCodec.parseLens(sec["lens"]) else AishengProtocol.LensMode.WIDE
+            val pitch = m.clampPitch(sec["pitch"]?.toFloatOrNull() ?: def.rememberedPitchDeg)
+            val yaw = m.clampYaw(sec["yaw"]?.toFloatOrNull() ?: def.rememberedYawDeg)
+            modelConfigs[m] = ModelConfig(
+                host = host,
+                port = port,
+                rtspUrl = rtsp,
+                rememberedLens = lens,
+                rememberedPitchDeg = pitch,
+                rememberedYawDeg = yaw,
+            )
+        }
+    }
+
+    private fun defaultModelConfig(model: SeekerModel): ModelConfig = when (model) {
+        SeekerModel.D75 -> ModelConfig(
+            host = BuildConfig.D75_HOST,
+            port = BuildConfig.D75_PORT,
+            rtspUrl = BuildConfig.D75_RTSP,
+            rememberedLens = IniCodec.parseLens(BuildConfig.D75_LENS),
+            rememberedPitchDeg = model.clampPitch(BuildConfig.D75_PITCH),
+            rememberedYawDeg = model.clampYaw(BuildConfig.D75_YAW),
+        )
+        SeekerModel.D65 -> ModelConfig(
+            host = BuildConfig.D65_HOST,
+            port = BuildConfig.D65_PORT,
+            rtspUrl = BuildConfig.D65_RTSP,
+            rememberedLens = IniCodec.parseLens(BuildConfig.D65_LENS),
+            rememberedPitchDeg = model.clampPitch(BuildConfig.D65_PITCH),
+            rememberedYawDeg = model.clampYaw(BuildConfig.D65_YAW),
+        )
+        SeekerModel.JIELIAN -> ModelConfig(
+            host = BuildConfig.JIELIAN_HOST,
+            port = BuildConfig.JIELIAN_PORT,
+            rtspUrl = BuildConfig.JIELIAN_RTSP,
+            rememberedLens = AishengProtocol.LensMode.WIDE,
+            rememberedPitchDeg = 0f,
+            rememberedYawDeg = 0f,
         )
     }
 
-    fun saveConnection(model: SeekerModel, host: String, port: Int, rtspUrl: String) {
-        val prefix = model.id
-        prefs.edit()
-            .putString("${prefix}_host", host.trim().ifEmpty { "192.168.8.2" })
-            .putInt("${prefix}_port", port.coerceIn(1, 65535))
-            .putString("${prefix}_rtsp", rtspUrl.trim().ifEmpty { "rtsp://192.168.8.2:554/H264Stream" })
-            .apply()
-    }
-
-    fun saveRememberedAngles(model: SeekerModel, pitchDeg: Float, yawDeg: Float) {
-        if (!model.hasGimbal) return
-        val prefix = model.id
-        prefs.edit()
-            .putFloat("${prefix}_pitch", model.clampPitch(pitchDeg))
-            .putFloat("${prefix}_yaw", model.clampYaw(yawDeg))
-            .apply()
+    private fun persistLocked() {
+        val d75 = loadModelConfig(SeekerModel.D75)
+        val d65 = loadModelConfig(SeekerModel.D65)
+        val jl = loadModelConfig(SeekerModel.JIELIAN)
+        val text = buildString {
+            appendLine("# 云卓 G16 导引头控制软件运行期配置文件（自动维护，可直接编辑）")
+            appendLine("# 每次切换型号、切换长短焦、设定角度或修改连接设置时自动原子保存")
+            appendLine()
+            appendLine("[app]")
+            appendLine("# 上次选中的导引头型号：d75 | d65 | jielian")
+            appendLine("active_model = ${activeModelCache.id}")
+            appendLine("# 运行模式：virtual（虚拟协议仿真） | real（真实 TCP + RTSP）")
+            appendLine("run_mode = ${runModeCache.id}")
+            appendLine()
+            appendLine("[d75]")
+            appendLine("# 艾晟 D75 TCP 控制地址与 RTSP 视频流地址")
+            appendLine("host = ${d75.host}")
+            appendLine("port = ${d75.port}")
+            appendLine("rtsp_url = ${d75.rtspUrl}")
+            appendLine("# 上次关闭前使用的镜头：wide（短焦） | tele（长焦）")
+            appendLine("lens = ${IniCodec.formatLens(d75.rememberedLens)}")
+            appendLine("# 上次保存的俯仰角与偏航角（度，启动时自动回填）")
+            appendLine("pitch = ${String.format(Locale.US, "%.1f", d75.rememberedPitchDeg)}")
+            appendLine("yaw = ${String.format(Locale.US, "%.1f", d75.rememberedYawDeg)}")
+            appendLine()
+            appendLine("[d65]")
+            appendLine("# 艾晟 D65 TCP 控制地址与 RTSP 视频流地址")
+            appendLine("host = ${d65.host}")
+            appendLine("port = ${d65.port}")
+            appendLine("rtsp_url = ${d65.rtspUrl}")
+            appendLine("# 上次关闭前使用的镜头：wide（短焦） | tele（长焦）")
+            appendLine("lens = ${IniCodec.formatLens(d65.rememberedLens)}")
+            appendLine("# 上次保存的俯仰角与偏航角（度，启动时自动回填）")
+            appendLine("pitch = ${String.format(Locale.US, "%.1f", d65.rememberedPitchDeg)}")
+            appendLine("yaw = ${String.format(Locale.US, "%.1f", d65.rememberedYawDeg)}")
+            appendLine()
+            appendLine("[jielian]")
+            appendLine("# 捷联 A2416A TCP 控制地址与 RTSP 视频流地址（无云台/单定焦）")
+            appendLine("host = ${jl.host}")
+            appendLine("port = ${jl.port}")
+            appendLine("rtsp_url = ${jl.rtspUrl}")
+        }
+        runCatching {
+            val tmp = File(iniFile.parentFile, "${iniFile.name}.tmp")
+            tmp.writeText(text, Charsets.UTF_8)
+            if (!tmp.renameTo(iniFile)) {
+                iniFile.writeText(text, Charsets.UTF_8)
+                tmp.delete()
+            }
+        }
     }
 }

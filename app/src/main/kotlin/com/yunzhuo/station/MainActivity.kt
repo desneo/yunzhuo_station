@@ -85,6 +85,7 @@ class MainActivity : AppCompatActivity() {
     private var hudClean = false
     private var sessionGeneration: Long = 0L
     private var lastReportedConnected: Boolean? = null
+    private var startupSyncDoneForSession: Boolean = false
 
     private var latestTelemetry: AishengProtocol.TelemetryFrame? = null
     private var linkConnected: Boolean = false
@@ -252,15 +253,9 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // 长焦 / 短焦切换
-        btnWide.setOnClickListener {
-            val cur = latestTelemetry?.lensMode ?: AishengProtocol.LensMode.UNKNOWN
-            executePlan(SeekerCommandPlanner.planSwitchLens(activeModel, cur, AishengProtocol.LensMode.WIDE))
-        }
-        btnTele.setOnClickListener {
-            val cur = latestTelemetry?.lensMode ?: AishengProtocol.LensMode.UNKNOWN
-            executePlan(SeekerCommandPlanner.planSwitchLens(activeModel, cur, AishengProtocol.LensMode.TELE))
-        }
+        // 长焦 / 短焦切换（同步写入本地 station_state.ini 记忆）
+        btnWide.setOnClickListener { switchLensWithPersistence(AishengProtocol.LensMode.WIDE) }
+        btnTele.setOnClickListener { switchLensWithPersistence(AishengProtocol.LensMode.TELE) }
 
         // 俯仰 / 偏航双轴步进与下发
         findViewById<View>(R.id.btnPitchM5).setOnClickListener { nudgeAngle(isPitch = true, delta = -5f) }
@@ -292,6 +287,12 @@ class MainActivity : AppCompatActivity() {
                     txtTelYaw.text = "%+.1f°".format(targetYaw)
                     if (isFinal || now - lastPadTxMs >= 85L) {
                         lastPadTxMs = now
+                        if (isFinal) {
+                            configStore.saveRememberedAngles(activeModel, targetPitch, targetYaw)
+                            editPitch.setText("%.1f".format(targetPitch))
+                            editYaw.setText("%.1f".format(targetYaw))
+                            updateMemoryHint(targetPitch, targetYaw)
+                        }
                         val desc = if (isFinal) {
                             "0x90 保持指向：俯 %.1f° / 偏 %+.1f°".format(targetPitch, targetYaw)
                         } else {
@@ -425,6 +426,16 @@ class MainActivity : AppCompatActivity() {
                     if (gen != sessionGeneration) return@post
                     latestTelemetry = frame
                     telemetryHz = hz
+                    if (!startupSyncDoneForSession) {
+                        startupSyncDoneForSession = true
+                        if (runMode == ConfigStore.RunMode.REAL) {
+                            val desiredLens = configStore.loadModelConfig(activeModel).rememberedLens
+                            val syncSteps = SeekerCommandPlanner.planStartupSync(activeModel, frame, desiredLens)
+                            if (syncSteps.isNotEmpty()) {
+                                transport?.sendPlanned(syncSteps)
+                            }
+                        }
+                    }
                     renderTelemetryUi(frame)
                 }
             }
@@ -440,6 +451,7 @@ class MainActivity : AppCompatActivity() {
     private fun restartSession() {
         val gen = ++sessionGeneration
         lastReportedConnected = null
+        startupSyncDoneForSession = false
         linkConnected = false
         telemetryHz = 0
         latestTelemetry = null
@@ -454,7 +466,7 @@ class MainActivity : AppCompatActivity() {
         if (runMode == ConfigStore.RunMode.VIRTUAL) {
             rtspPlayerView.visibility = View.GONE
             virtualVideoView.visibility = View.VISIBLE
-            transport = VirtualSeekerTransport(activeModel, sessionListener).also { it.start() }
+            transport = VirtualSeekerTransport(activeModel, cfg.rememberedLens, sessionListener).also { it.start() }
             mainHandler.post(virtualRenderLoop)
         } else {
             virtualVideoView.visibility = View.GONE
@@ -463,6 +475,15 @@ class MainActivity : AppCompatActivity() {
             rtspController.start(cfg.rtspUrl)
             showToast("正在连接 ${activeModel.displayName} (${cfg.host}:${cfg.port})")
         }
+    }
+
+    private fun switchLensWithPersistence(targetLens: AishengProtocol.LensMode) {
+        val cur = latestTelemetry?.lensMode ?: configStore.loadModelConfig(activeModel).rememberedLens
+        val plan = SeekerCommandPlanner.planSwitchLens(activeModel, cur, targetLens)
+        if (plan is SeekerCommandPlanner.PlanResult.Commands) {
+            configStore.saveRememberedLens(activeModel, targetLens)
+        }
+        executePlan(plan)
     }
 
     private fun nudgeAngle(isPitch: Boolean, delta: Float) {
@@ -509,7 +530,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun isCurrentlyElectricLocked(): Boolean {
         if (!activeModel.hasGimbal) return false
-        return latestTelemetry?.isElectricLocked ?: true
+        return latestTelemetry?.isElectricLocked ?: false
     }
 
     private fun updateMemoryHint(pitch: Float, yaw: Float) {
@@ -636,8 +657,8 @@ class MainActivity : AppCompatActivity() {
             btnElockToggle.setTextColor(Color.parseColor("#94A3B8"))
             xyPadView.padEnabled = true
         } else {
-            val locked = frame?.isElectricLocked ?: true
-            val servoLabel = frame?.servoState?.label ?: "已电锁"
+            val locked = frame?.isElectricLocked ?: false
+            val servoLabel = frame?.servoState?.label ?: "自稳"
             xyPadView.padEnabled = !locked
             if (locked) {
                 setDotColor(dotLock, "#FBBF24")
@@ -656,9 +677,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 4. 长短焦分段开关
+        // 4. 长短焦分段开关（无遥测时回显本地记忆镜头）
         if (activeModel.hasDualLens) {
-            val lens = frame?.lensMode ?: AishengProtocol.LensMode.WIDE
+            val lens = frame?.lensMode?.takeIf { it != AishengProtocol.LensMode.UNKNOWN }
+                ?: configStore.loadModelConfig(activeModel).rememberedLens
             val isTele = lens == AishengProtocol.LensMode.TELE
             if (!isTele) {
                 btnWide.setBackgroundResource(R.drawable.bg_hud_btn_active)

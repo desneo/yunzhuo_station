@@ -25,7 +25,7 @@ class ProtocolAndEngineTest {
 
     @Test
     fun telemetryStreamParserHandlesNoiseFragmentationAndStickyFrames() {
-        val engine = VirtualSeekerEngine(SeekerModel.D75)
+        val engine = VirtualSeekerEngine(SeekerModel.D75, initialLens = AishengProtocol.LensMode.TELE)
         val f1 = engine.stepAndEncodeTelemetry(20L)
         val f2 = engine.stepAndEncodeTelemetry(20L)
 
@@ -39,7 +39,6 @@ class ProtocolAndEngineTest {
 
         val parser = AishengProtocol.TelemetryStreamParser()
         val out = mutableListOf<AishengProtocol.TelemetryFrame>()
-        // 拆包逐段喂入
         var offset = 0
         while (offset < noisy.size) {
             val len = minOf(19, noisy.size - offset)
@@ -48,7 +47,8 @@ class ProtocolAndEngineTest {
         }
         assertEquals(2, out.size)
         assertEquals("192.168.8.2", out[0].deviceIp)
-        assertTrue(out[0].isElectricLocked)
+        assertFalse(out[0].isElectricLocked)
+        assertEquals(AishengProtocol.LensMode.TELE, out[0].lensMode)
     }
 
     @Test
@@ -71,7 +71,30 @@ class ProtocolAndEngineTest {
     }
 
     @Test
-    fun plannerEnforcesDetectionAutoLockLinkageAndCapabilities() {
+    fun iniCodecParsesCommentsSectionsAndLens() {
+        val raw = """
+            # 注释行
+            ; 另一注释行
+            [app]
+            active_model = d65
+            run_mode = real
+
+            [d65]
+            lens = tele
+            pitch = -22.5
+            yaw = 10.0
+        """.trimIndent()
+        val parsed = IniCodec.parse(raw)
+        assertEquals("d65", parsed["app"]?.get("active_model"))
+        assertEquals("real", parsed["app"]?.get("run_mode"))
+        assertEquals(AishengProtocol.LensMode.TELE, IniCodec.parseLens(parsed["d65"]?.get("lens")))
+        assertEquals("tele", IniCodec.formatLens(AishengProtocol.LensMode.TELE))
+        assertEquals("wide", IniCodec.formatLens(AishengProtocol.LensMode.WIDE))
+        assertEquals(-22.5f, parsed["d65"]?.get("pitch")?.toFloat() ?: 0f, 1e-4f)
+    }
+
+    @Test
+    fun plannerEnforcesLinkageCapabilitiesAndStartupSync() {
         // 未开检测时开启自动锁定 -> 自动前置 0x3F 再发 0x5F
         val linkOn = SeekerCommandPlanner.planToggleAutoLock(
             model = SeekerModel.D75,
@@ -101,36 +124,40 @@ class ProtocolAndEngineTest {
         // 捷联 A2416A 拦截镜头切换与角度设定
         assertTrue(SeekerCommandPlanner.planSwitchLens(SeekerModel.JIELIAN, AishengProtocol.LensMode.WIDE, AishengProtocol.LensMode.TELE) is SeekerCommandPlanner.PlanResult.Blocked)
         assertTrue(SeekerCommandPlanner.planSetAngles(SeekerModel.JIELIAN, 0f, -10f, electricLocked = false) is SeekerCommandPlanner.PlanResult.Blocked)
+
+        // 启动同步：首帧处于电锁且镜头为短焦、本地记忆为长焦 -> 自动发 0x9E 后隔 260ms 发 0x53
+        val lockedWideFrame = sampleTelemetry(tracking = false, electricLocked = true, lens = AishengProtocol.LensMode.WIDE)
+        val startupSync = SeekerCommandPlanner.planStartupSync(SeekerModel.D75, lockedWideFrame, AishengProtocol.LensMode.TELE)
+        assertEquals(2, startupSync.size)
+        assertEquals(AishengProtocol.CMD_FRAME_UNLOCK, startupSync[0].frame.command)
+        assertEquals(AishengProtocol.CMD_DETECTOR_SWITCH, startupSync[1].frame.command)
+        assertEquals(260L, startupSync[1].delayBeforeMs)
+
+        // 热重连保护：首帧已在跟踪 -> 不发任何指令以免打断跟踪
+        val trackingFrame = sampleTelemetry(tracking = true, electricLocked = false, lens = AishengProtocol.LensMode.WIDE)
+        assertTrue(SeekerCommandPlanner.planStartupSync(SeekerModel.D75, trackingFrame, AishengProtocol.LensMode.TELE).isEmpty())
     }
 
     @Test
-    fun virtualEngineEndToEndLifecycle() {
-        val engine = VirtualSeekerEngine(SeekerModel.D75)
-        // 默认电锁态拒收 0x90
-        assertFalse(engine.onControlBytes(AishengProtocol.encodeAngleCommand(15f, -25f)))
+    fun virtualEngineStartsUnlockedWithRememberedLensAndHandlesLifecycle() {
+        val engine = VirtualSeekerEngine(SeekerModel.D75, initialLens = AishengProtocol.LensMode.TELE)
+        val initial = AishengProtocol.decodeTelemetryFrame(engine.stepAndEncodeTelemetry(20L))
+        assertFalse(initial.isElectricLocked)
+        assertEquals(AishengProtocol.LensMode.TELE, initial.lensMode)
 
-        // 发送 0x9E 解锁，经 200ms 自检稳定期后进入自稳
-        assertTrue(engine.onControlBytes(AishengProtocol.encodeControlFrame(AishengProtocol.ControlFrame(AishengProtocol.CMD_FRAME_UNLOCK))))
-        val midTel = AishengProtocol.decodeTelemetryFrame(engine.stepAndEncodeTelemetry(100L))
-        assertEquals(3, midTel.selfCheck)
-        assertFalse(midTel.isElectricLocked)
-
-        // 稳定后指定角度 (-20°, +18°)
-        engine.stepAndEncodeTelemetry(150L)
+        // 初始未电锁即可直接指定角度 (-20°, +18°)
         assertTrue(engine.onControlBytes(AishengProtocol.encodeAngleCommand(yawDeg = 18f, pitchDeg = -20f)))
         repeat(40) { engine.stepAndEncodeTelemetry(20L) }
         val reached = AishengProtocol.decodeTelemetryFrame(engine.stepAndEncodeTelemetry(20L))
         assertEquals(18f, reached.yawDeg, 0.2f)
         assertEquals(-20f, reached.pitchDeg, 0.2f)
 
-        // 镜头切换 0x53: 短焦 -> 长焦
-        assertEquals(AishengProtocol.LensMode.WIDE, reached.lensMode)
+        // 镜头切换 0x53: 长焦 -> 短焦
         assertTrue(engine.onControlBytes(AishengProtocol.encodeControlFrame(AishengProtocol.ControlFrame(AishengProtocol.CMD_DETECTOR_SWITCH))))
-        val teleTel = AishengProtocol.decodeTelemetryFrame(engine.stepAndEncodeTelemetry(20L))
-        assertEquals(AishengProtocol.LensMode.TELE, teleTel.lensMode)
+        val wideTel = AishengProtocol.decodeTelemetryFrame(engine.stepAndEncodeTelemetry(20L))
+        assertEquals(AishengProtocol.LensMode.WIDE, wideTel.lensMode)
 
-        // 切回短焦并开启检测(0x3F) + 自动锁定(0x5F)
-        assertTrue(engine.onControlBytes(AishengProtocol.encodeControlFrame(AishengProtocol.ControlFrame(AishengProtocol.CMD_DETECTOR_SWITCH))))
+        // 归中并开启检测(0x3F) + 自动锁定(0x5F)
         assertTrue(engine.onControlBytes(AishengProtocol.encodeControlFrame(AishengProtocol.ControlFrame(AishengProtocol.CMD_RECENTER))))
         repeat(30) { engine.stepAndEncodeTelemetry(20L) }
         assertTrue(engine.onControlBytes(AishengProtocol.encodeControlFrame(AishengProtocol.ControlFrame(AishengProtocol.CMD_AUTO_RECOGNITION_ON))))
@@ -141,10 +168,51 @@ class ProtocolAndEngineTest {
         assertTrue(tracked.trackingValid)
         assertTrue(tracked.detectedTargetCount >= 1)
 
-        // 电锁 0xE9 立即停止跟踪并进入电锁态
+        // 手动进入电锁 0xE9 -> 停止跟踪且拒收 0x90
         assertTrue(engine.onControlBytes(AishengProtocol.encodeControlFrame(AishengProtocol.ControlFrame(AishengProtocol.CMD_FRAME_LOCK))))
         val relocked = AishengProtocol.decodeTelemetryFrame(engine.stepAndEncodeTelemetry(20L))
         assertTrue(relocked.isElectricLocked)
         assertFalse(relocked.trackingValid)
+        assertFalse(engine.onControlBytes(AishengProtocol.encodeAngleCommand(5f, -5f)))
+
+        // 发送 0x9E 解锁 -> 经过 200ms 自检稳定期后恢复自稳
+        assertTrue(engine.onControlBytes(AishengProtocol.encodeControlFrame(AishengProtocol.ControlFrame(AishengProtocol.CMD_FRAME_UNLOCK))))
+        val midTel = AishengProtocol.decodeTelemetryFrame(engine.stepAndEncodeTelemetry(100L))
+        assertEquals(3, midTel.selfCheck)
+        assertFalse(midTel.isElectricLocked)
+    }
+
+    private fun sampleTelemetry(
+        tracking: Boolean,
+        electricLocked: Boolean,
+        lens: AishengProtocol.LensMode,
+    ): AishengProtocol.TelemetryFrame {
+        val work = ((lens.bits and 0x03) shl 3) or (if (tracking) 0x01 else 0x00)
+        val servo = if (electricLocked) AishengProtocol.ServoState.ELECTRIC_LOCK else AishengProtocol.ServoState.STABILIZED
+        return AishengProtocol.TelemetryFrame(
+            selfCheck = 1,
+            workStatus = work,
+            pitchDeg = 0f,
+            yawDeg = 0f,
+            gateX = 960,
+            gateY = 540,
+            gyroPitchRateDps = 0f,
+            gyroYawRateDps = 0f,
+            pitchOffsetDeg = 0f,
+            yawOffsetDeg = 0f,
+            trackConfidence = if (tracking) 25.5f else 0f,
+            losPitchRateDps = 0f,
+            losYawRateDps = 0f,
+            statusControl1 = (servo.code and 0x07) shl 5,
+            autonomousState = 0,
+            targets = emptyList(),
+            statusControl2 = 0x01,
+            gateWidth = 0,
+            gateHeight = 0,
+            trackTargetType = 0,
+            ipSegment = 8,
+            ipHost = 2,
+            deviceTimestampMs = 1000L,
+        )
     }
 }

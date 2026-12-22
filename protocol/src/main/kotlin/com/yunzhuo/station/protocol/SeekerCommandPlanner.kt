@@ -160,4 +160,47 @@ object SeekerCommandPlanner {
             )
         )
     }
+
+    /**
+     * 建连收到首帧遥测时的启动同步策略：
+     * - 若导引头当前已处于跟踪锁定态（例如 App 热重连），不发送任何可能打断跟踪的指令；
+     * - 若未在跟踪且处于电锁态，自动发送 0x9E 解除电锁；
+     * - 若未在跟踪且当前镜头与本地记忆镜头不一致，发送 0x53 同步至上次关闭前的镜头
+     *   （若刚发送过 0x9E，则等待 260ms 自检稳定期后再发 0x53）；
+     * - 不自动下发 0x90 转动角度（角度仅回填输入框，待用户手动点击「设定」再下发）。
+     */
+    fun planStartupSync(
+        model: SeekerModel,
+        firstTelemetry: AishengProtocol.TelemetryFrame,
+        desiredLens: AishengProtocol.LensMode,
+    ): List<PlannedStep> {
+        if (firstTelemetry.trackingValid) return emptyList()
+
+        val steps = mutableListOf<PlannedStep>()
+        var sentUnlock = false
+        if (model.hasGimbal && firstTelemetry.isElectricLocked) {
+            steps.add(
+                PlannedStep(
+                    frame = AishengProtocol.ControlFrame(AishengProtocol.CMD_FRAME_UNLOCK),
+                    delayBeforeMs = 0L,
+                    description = "启动自动解除电锁 (0x9E)",
+                )
+            )
+            sentUnlock = true
+        }
+        if (model.hasDualLens &&
+            desiredLens != AishengProtocol.LensMode.UNKNOWN &&
+            firstTelemetry.lensMode != AishengProtocol.LensMode.UNKNOWN &&
+            firstTelemetry.lensMode != desiredLens
+        ) {
+            steps.add(
+                PlannedStep(
+                    frame = AishengProtocol.ControlFrame(AishengProtocol.CMD_DETECTOR_SWITCH),
+                    delayBeforeMs = if (sentUnlock) 260L else model.discreteCooldownMs,
+                    description = "启动同步上次镜头：${desiredLens.label} (0x53)",
+                )
+            )
+        }
+        return steps
+    }
 }

@@ -14,6 +14,7 @@ import kotlin.math.sin
  */
 class VirtualSeekerEngine(
     initialModel: SeekerModel = SeekerModel.D75,
+    initialLens: AishengProtocol.LensMode = AishengProtocol.LensMode.WIDE,
 ) {
     data class SimulatedTarget(
         val id: String,
@@ -45,12 +46,17 @@ class VirtualSeekerEngine(
     private var simTimeSec: Double = 0.0
     private var uptimeMs: Long = 0L
 
-    private var electricLocked: Boolean = initialModel.hasGimbal
+    private var electricLocked: Boolean = false
     private var unlockStabilizeRemainMs: Long = 0L
     private var detectionOn: Boolean = false
     private var autoLockOn: Boolean = false
     private var trackingTargetIdx: Int = -1
-    private var lensMode: AishengProtocol.LensMode = AishengProtocol.LensMode.WIDE
+    private var lensMode: AishengProtocol.LensMode =
+        if (initialModel.hasDualLens && initialLens != AishengProtocol.LensMode.UNKNOWN) {
+            initialLens
+        } else {
+            AishengProtocol.LensMode.WIDE
+        }
 
     private var pitchDeg: Float = 0f
     private var yawDeg: Float = 0f
@@ -68,14 +74,21 @@ class VirtualSeekerEngine(
     private var lastMoveAtMs: Long = 0L
 
     @Synchronized
-    fun resetForModel(newModel: SeekerModel) {
+    fun resetForModel(
+        newModel: SeekerModel,
+        initialLens: AishengProtocol.LensMode = AishengProtocol.LensMode.WIDE,
+    ) {
         model = newModel
-        electricLocked = newModel.hasGimbal
+        electricLocked = false
         unlockStabilizeRemainMs = 0L
         detectionOn = false
         autoLockOn = false
         trackingTargetIdx = -1
-        lensMode = AishengProtocol.LensMode.WIDE
+        lensMode = if (newModel.hasDualLens && initialLens != AishengProtocol.LensMode.UNKNOWN) {
+            initialLens
+        } else {
+            AishengProtocol.LensMode.WIDE
+        }
         pitchDeg = 0f
         yawDeg = 0f
         targetPitchDeg = 0f

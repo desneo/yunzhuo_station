@@ -29,12 +29,14 @@ android {
         buildConfigField("String", "D75_HOST", quote(cfg("d75", "host", "192.168.8.2")))
         buildConfigField("int", "D75_PORT", cfg("d75", "port", "8001"))
         buildConfigField("String", "D75_RTSP", quote(cfg("d75", "rtsp_url", "rtsp://192.168.8.2:554/H264Stream")))
+        buildConfigField("String", "D75_LENS", quote(cfg("d75", "default_lens", "wide")))
         buildConfigField("float", "D75_PITCH", cfg("d75", "default_pitch", "-15.0") + "f")
         buildConfigField("float", "D75_YAW", cfg("d75", "default_yaw", "0.0") + "f")
 
         buildConfigField("String", "D65_HOST", quote(cfg("d65", "host", "192.168.8.2")))
         buildConfigField("int", "D65_PORT", cfg("d65", "port", "8001"))
         buildConfigField("String", "D65_RTSP", quote(cfg("d65", "rtsp_url", "rtsp://192.168.8.2:554/H264Stream")))
+        buildConfigField("String", "D65_LENS", quote(cfg("d65", "default_lens", "wide")))
         buildConfigField("float", "D65_PITCH", cfg("d65", "default_pitch", "-20.0") + "f")
         buildConfigField("float", "D65_YAW", cfg("d65", "default_yaw", "0.0") + "f")
 
