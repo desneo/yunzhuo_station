@@ -357,14 +357,14 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- ③ 底边居中：超薄俯仰 / 偏航双轴记忆设定条 -->
+    <!-- ③ 底边居中：超薄俯仰 / 偏航双轴记忆设定条（使用 bottom 对齐确保左右非对称边距精确生效，与左下按钮和右下摇杆保留清晰间距） -->
     <LinearLayout
         android:id="@+id/dockBottomCenter"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginStart="212dp"
-        android:layout_marginEnd="152dp"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="224dp"
+        android:layout_marginEnd="162dp"
         android:layout_marginBottom="8dp"
         android:background="@drawable/bg_hud_glass"
         android:orientation="horizontal"
