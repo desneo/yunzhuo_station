@@ -21,7 +21,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- ① 左上角（内收安全区 22dp / 18dp）：三款机型切换 -->
+    <!-- ① 左上角（安全边距 22dp / 18dp）：三款机型切换 -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="32dp"
@@ -72,7 +72,7 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- 右上角（内收安全区 22dp / 18dp）：仅保留链路频率 + 设置按钮 -->
+    <!-- 右上角（安全边距 22dp / 18dp）：链路频率 + 设置按钮 -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="32dp"
@@ -134,7 +134,7 @@
         android:textStyle="bold"
         android:visibility="gone" />
 
-    <!-- ② 左下角（内收安全区 22dp / 18dp）：上方三大显式状态胶囊 + 下方双行紧凑核心按钮 -->
+    <!-- ② 左下角（安全边距 22dp / 18dp）：三大显式状态胶囊 + 双行按钮簇 -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -225,7 +225,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
-                    android:text="已解锁·自稳"
+                    android:text="电锁关·自稳"
                     android:textColor="#34D399"
                     android:textSize="10sp"
                     android:textStyle="bold" />
@@ -234,12 +234,13 @@
 
         <LinearLayout
             android:id="@+id/dockBottomLeft"
-            android:layout_width="196dp"
+            android:layout_width="236dp"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_hud_glass"
             android:orientation="vertical"
             android:padding="5dp">
 
+            <!-- 第一行：电锁开/关 + 短焦/长焦 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="32dp"
@@ -252,7 +253,7 @@
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_btn_green"
                     android:gravity="center"
-                    android:text="🔓 已解锁"
+                    android:text="🔓 电锁 关"
                     android:textColor="#0F172A"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -292,6 +293,7 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- 第二行：检测 关/开 + 自动锁定 关/开 + 解除锁定 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="32dp"
@@ -302,7 +304,7 @@
                     android:id="@+id/btnDetect"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="4"
+                    android:layout_weight="3.2"
                     android:background="@drawable/bg_hud_btn"
                     android:gravity="center"
                     android:text="检测 关"
@@ -315,10 +317,10 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="4dp"
-                    android:layout_weight="5"
+                    android:layout_weight="4.8"
                     android:background="@drawable/bg_hud_btn"
                     android:gravity="center"
-                    android:text="自锁 关"
+                    android:text="自动锁定 关"
                     android:textColor="#CBD5E1"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
@@ -328,10 +330,10 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="4dp"
-                    android:layout_weight="3"
+                    android:layout_weight="3.6"
                     android:background="@drawable/bg_hud_btn"
                     android:gravity="center"
-                    android:text="脱锁"
+                    android:text="解除锁定"
                     android:textColor="#E2E8F0"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
@@ -339,10 +341,10 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- ③ 底边居中（收窄固定宽度 248dp，底边距 18dp，两侧留出充裕视野） -->
+    <!-- ③ 底边居中（移除 ±1 按钮后收窄为 188dp，底边距 18dp） -->
     <LinearLayout
         android:id="@+id/dockBottomCenter"
-        android:layout_width="248dp"
+        android:layout_width="188dp"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginBottom="18dp"
@@ -356,7 +358,7 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <!-- 俯仰设定行 -->
+            <!-- 俯仰设定行（-5 / 输入框 / +5） -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="28dp"
@@ -374,24 +376,12 @@
 
                 <TextView
                     android:id="@+id/btnPitchM5"
-                    android:layout_width="24dp"
+                    android:layout_width="26dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="2dp"
                     android:background="@drawable/bg_hud_btn"
                     android:gravity="center"
                     android:text="-5"
-                    android:textColor="#E2E8F0"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnPitchM1"
-                    android:layout_width="24dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="2dp"
-                    android:background="@drawable/bg_hud_btn"
-                    android:gravity="center"
-                    android:text="-1"
                     android:textColor="#E2E8F0"
                     android:textSize="10sp"
                     android:textStyle="bold" />
@@ -416,21 +406,9 @@
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/btnPitchP1"
-                    android:layout_width="24dp"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/bg_hud_btn"
-                    android:gravity="center"
-                    android:text="+1"
-                    android:textColor="#E2E8F0"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-
-                <TextView
                     android:id="@+id/btnPitchP5"
-                    android:layout_width="24dp"
+                    android:layout_width="26dp"
                     android:layout_height="match_parent"
-                    android:layout_marginStart="2dp"
                     android:background="@drawable/bg_hud_btn"
                     android:gravity="center"
                     android:text="+5"
@@ -439,7 +417,7 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- 偏航设定行 -->
+            <!-- 偏航设定行（-5 / 输入框 / +5） -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="28dp"
@@ -458,24 +436,12 @@
 
                 <TextView
                     android:id="@+id/btnYawM5"
-                    android:layout_width="24dp"
+                    android:layout_width="26dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="2dp"
                     android:background="@drawable/bg_hud_btn"
                     android:gravity="center"
                     android:text="-5"
-                    android:textColor="#E2E8F0"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnYawM1"
-                    android:layout_width="24dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="2dp"
-                    android:background="@drawable/bg_hud_btn"
-                    android:gravity="center"
-                    android:text="-1"
                     android:textColor="#E2E8F0"
                     android:textSize="10sp"
                     android:textStyle="bold" />
@@ -500,21 +466,9 @@
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/btnYawP1"
-                    android:layout_width="24dp"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/bg_hud_btn"
-                    android:gravity="center"
-                    android:text="+1"
-                    android:textColor="#E2E8F0"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-
-                <TextView
                     android:id="@+id/btnYawP5"
-                    android:layout_width="24dp"
+                    android:layout_width="26dp"
                     android:layout_height="match_parent"
-                    android:layout_marginStart="2dp"
                     android:background="@drawable/bg_hud_btn"
                     android:gravity="center"
                     android:text="+5"
@@ -554,7 +508,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- ④ 右下角（内收安全区 22dp / 18dp）：左侧实体「归中 0°」按钮 + 右侧实时角度胶囊与圆形摇杆 -->
+    <!-- ④ 右下角（安全边距 22dp / 18dp）：左侧实体「⌖ 归中 0°」按钮 + 右侧实时角度胶囊与长方形二维摇杆 -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -564,7 +518,6 @@
         android:gravity="bottom"
         android:orientation="horizontal">
 
-        <!-- 摇杆左下角高辨识度实体按钮（与上方深色只读角度胶囊明确区分） -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -604,7 +557,6 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 实时俯仰/偏航角度胶囊紧贴圆形摇杆正上方 -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -657,10 +609,11 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
+            <!-- 贴合 16:10 图像比例的长方形无回弹二维摇杆 -->
             <com.yunzhuo.station.NonSpringXyPadView
                 android:id="@+id/xyPadView"
-                android:layout_width="132dp"
-                android:layout_height="132dp" />
+                android:layout_width="168dp"
+                android:layout_height="108dp" />
         </LinearLayout>
     </LinearLayout>
 

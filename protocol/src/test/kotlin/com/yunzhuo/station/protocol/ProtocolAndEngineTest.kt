@@ -68,6 +68,11 @@ class ProtocolAndEngineTest {
         val (nx, ny) = SeekerModel.D65.anglesToNorm(yawDeg = 55f, pitchDeg = -42.5f)
         assertEquals(0.5f, nx, 1e-3f)
         assertEquals(-0.5f, ny, 1e-3f)
+
+        // 长方形摇杆支持四角独立满行程映射
+        val (cx, cy) = SeekerModel.D75.anglesToNorm(yawDeg = 60f, pitchDeg = -80f)
+        assertEquals(1f, cx, 1e-3f)
+        assertEquals(-1f, cy, 1e-3f)
     }
 
     @Test

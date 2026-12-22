@@ -178,12 +178,8 @@ class MainActivity : AppCompatActivity() {
         txtMemHint = findViewById(R.id.txtMemHint)
         angleStepButtons = listOf(
             findViewById(R.id.btnPitchM5),
-            findViewById(R.id.btnPitchM1),
-            findViewById(R.id.btnPitchP1),
             findViewById(R.id.btnPitchP5),
             findViewById(R.id.btnYawM5),
-            findViewById(R.id.btnYawM1),
-            findViewById(R.id.btnYawP1),
             findViewById(R.id.btnYawP5),
         )
 
@@ -232,7 +228,7 @@ class MainActivity : AppCompatActivity() {
         btnCancelTrack.setOnClickListener {
             transport?.sendRawControl(
                 AishengProtocol.ControlFrame(AishengProtocol.CMD_CANCEL_LOCK),
-                "TX [0x8E] 取消当前目标锁定",
+                "TX [0x8E] 解除锁定",
             )
         }
 
@@ -240,29 +236,25 @@ class MainActivity : AppCompatActivity() {
         btnWide.setOnClickListener { switchLensWithPersistence(AishengProtocol.LensMode.WIDE) }
         btnTele.setOnClickListener { switchLensWithPersistence(AishengProtocol.LensMode.TELE) }
 
-        // 俯仰 / 偏航双轴步进与下发
+        // 俯仰 / 偏航双轴步进（±5°）与下发
         findViewById<View>(R.id.btnPitchM5).setOnClickListener { nudgeAngle(isPitch = true, delta = -5f) }
-        findViewById<View>(R.id.btnPitchM1).setOnClickListener { nudgeAngle(isPitch = true, delta = -1f) }
-        findViewById<View>(R.id.btnPitchP1).setOnClickListener { nudgeAngle(isPitch = true, delta = 1f) }
         findViewById<View>(R.id.btnPitchP5).setOnClickListener { nudgeAngle(isPitch = true, delta = 5f) }
 
         findViewById<View>(R.id.btnYawM5).setOnClickListener { nudgeAngle(isPitch = false, delta = -5f) }
-        findViewById<View>(R.id.btnYawM1).setOnClickListener { nudgeAngle(isPitch = false, delta = -1f) }
-        findViewById<View>(R.id.btnYawP1).setOnClickListener { nudgeAngle(isPitch = false, delta = 1f) }
         findViewById<View>(R.id.btnYawP5).setOnClickListener { nudgeAngle(isPitch = false, delta = 5f) }
 
         btnApplyAngles.setOnClickListener { applyBottomAngles() }
 
-        // 右下角无回弹圆形二维摇杆回调
+        // 右下角长方形无回弹二维摇杆回调
         xyPadView.onBlockedTouch = {
-            showToast("当前已电锁，请先点击左下角「已电锁」解锁")
+            showToast("当前电锁已开，请先点击左下角「电锁 开」关闭电锁")
         }
         xyPadView.listener = object : NonSpringXyPadView.OnPadChangeListener {
             override fun onPositionChanged(nx: Float, ny: Float, isFinal: Boolean) {
                 val now = System.currentTimeMillis()
                 if (activeModel.hasGimbal) {
                     if (isCurrentlyElectricLocked()) {
-                        if (isFinal) showToast("当前已电锁，请先解锁")
+                        if (isFinal) showToast("当前电锁已开，请先关闭电锁")
                         return
                     }
                     val (targetYaw, targetPitch) = activeModel.normToAngles(nx, ny)
@@ -626,11 +618,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        btnAutoLock.text = if (autoLock) "自锁 开" else "自锁 关"
+        btnAutoLock.text = if (autoLock) "自动锁定 开" else "自动锁定 关"
         btnAutoLock.setBackgroundResource(if (autoLock) R.drawable.bg_hud_btn_green else R.drawable.bg_hud_btn)
         btnAutoLock.setTextColor(Color.parseColor(if (autoLock) "#0F172A" else "#CBD5E1"))
 
-        // 3. 左下角按钮上方：电锁状态胶囊 + 单键电锁切换按钮
+        // 3. 左下角按钮上方：电锁状态胶囊 + 单键电锁开/关切换按钮
         if (!activeModel.hasGimbal) {
             setDotColor(dotLock, "#94A3B8")
             txtLockStatus.text = "捷联固定"
@@ -645,16 +637,16 @@ class MainActivity : AppCompatActivity() {
             xyPadView.padEnabled = !locked
             if (locked) {
                 setDotColor(dotLock, "#FBBF24")
-                txtLockStatus.text = servoLabel
+                txtLockStatus.text = "电锁 开"
                 txtLockStatus.setTextColor(Color.parseColor("#FBBF24"))
-                btnElockToggle.text = "🔒 已电锁"
+                btnElockToggle.text = "🔒 电锁 开"
                 btnElockToggle.setBackgroundResource(R.drawable.bg_hud_btn_amber)
                 btnElockToggle.setTextColor(Color.parseColor("#0F172A"))
             } else {
                 setDotColor(dotLock, "#34D399")
-                txtLockStatus.text = "已解锁·$servoLabel"
+                txtLockStatus.text = "电锁关·$servoLabel"
                 txtLockStatus.setTextColor(Color.parseColor("#34D399"))
-                btnElockToggle.text = "🔓 已解锁"
+                btnElockToggle.text = "🔓 电锁 关"
                 btnElockToggle.setBackgroundResource(R.drawable.bg_hud_btn_green)
                 btnElockToggle.setTextColor(Color.parseColor("#0F172A"))
             }

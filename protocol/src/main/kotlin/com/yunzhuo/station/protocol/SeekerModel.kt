@@ -1,6 +1,5 @@
 package com.yunzhuo.station.protocol
 
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -76,24 +75,19 @@ enum class SeekerModel(
     }
 
     /**
-     * 将云台角度 (yaw, pitch) 反向映射为圆形摇杆归一化坐标 (nx, ny)，并执行单位圆裁剪。
+     * 将云台角度 (yaw, pitch) 反向映射为长方形摇杆归一化坐标 (nx, ny) ∈ [-1, 1] × [-1, 1]。
      */
     fun anglesToNorm(yawDeg: Float, pitchDeg: Float): Pair<Float, Float> {
         if (!hasGimbal) return 0f to 0f
-        var nx = when {
+        val nx = when {
             yawDeg >= 0f && yawMaxDeg > 0f -> yawDeg / yawMaxDeg
             yawDeg < 0f && yawMinDeg < 0f -> -yawDeg / yawMinDeg
             else -> 0f
         }
-        var ny = when {
+        val ny = when {
             pitchDeg >= 0f && pitchMaxDeg > 0f -> pitchDeg / pitchMaxDeg
             pitchDeg < 0f && pitchMinDeg < 0f -> -pitchDeg / pitchMinDeg
             else -> 0f
-        }
-        val dist = hypot(nx.toDouble(), ny.toDouble()).toFloat()
-        if (dist > 1f) {
-            nx /= dist
-            ny /= dist
         }
         return max(-1f, min(1f, nx)) to max(-1f, min(1f, ny))
     }
