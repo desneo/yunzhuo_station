@@ -18,18 +18,6 @@ enum class SeekerModel(
     val discreteCooldownMs: Long,
     val moveCooldownMs: Long,
 ) {
-    D75(
-        id = "d75",
-        displayName = "艾晟 D75",
-        hasGimbal = true,
-        hasDualLens = true,
-        pitchMinDeg = -80f,
-        pitchMaxDeg = 30f,
-        yawMinDeg = -60f,
-        yawMaxDeg = 60f,
-        discreteCooldownMs = 55L,
-        moveCooldownMs = 65L,
-    ),
     D65(
         id = "d65",
         displayName = "艾晟 D65",
@@ -52,6 +40,18 @@ enum class SeekerModel(
         yawMinDeg = 0f,
         yawMaxDeg = 0f,
         discreteCooldownMs = 250L,
+        moveCooldownMs = 65L,
+    ),
+    D75(
+        id = "d75",
+        displayName = "艾晟 D75",
+        hasGimbal = true,
+        hasDualLens = true,
+        pitchMinDeg = -80f,
+        pitchMaxDeg = 30f,
+        yawMinDeg = -60f,
+        yawMaxDeg = 60f,
+        discreteCooldownMs = 55L,
         moveCooldownMs = 65L,
     );
 
@@ -94,6 +94,6 @@ enum class SeekerModel(
 
     companion object {
         fun fromId(id: String?): SeekerModel =
-            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: D75
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: D65
     }
 }

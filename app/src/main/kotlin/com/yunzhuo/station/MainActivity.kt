@@ -77,7 +77,7 @@ class MainActivity : AppCompatActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var transport: SeekerTransport? = null
-    private var activeModel: SeekerModel = SeekerModel.D75
+    private var activeModel: SeekerModel = SeekerModel.D65
     private var runMode: ConfigStore.RunMode = ConfigStore.RunMode.VIRTUAL
     private var sessionGeneration: Long = 0L
     private var lastReportedConnected: Boolean? = null
@@ -191,9 +191,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
-        tabD75.setOnClickListener { onModelTabClicked(SeekerModel.D75) }
         tabD65.setOnClickListener { onModelTabClicked(SeekerModel.D65) }
         tabJielian.setOnClickListener { onModelTabClicked(SeekerModel.JIELIAN) }
+        tabD75.setOnClickListener { onModelTabClicked(SeekerModel.D75) }
 
         btnSettings.setOnClickListener { showSettingsDialog() }
 
@@ -348,9 +348,9 @@ class MainActivity : AppCompatActivity() {
         editYaw.setText("%.1f".format(cfg.rememberedYawDeg))
         xyPadView.setNormalizedPosition(0f, 0f, animate = true)
 
-        styleModelTab(tabD75, model == SeekerModel.D75)
         styleModelTab(tabD65, model == SeekerModel.D65)
         styleModelTab(tabJielian, model == SeekerModel.JIELIAN)
+        styleModelTab(tabD75, model == SeekerModel.D75)
 
         val hasGimbal = model.hasGimbal
         val hasDualLens = model.hasDualLens

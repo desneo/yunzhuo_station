@@ -34,27 +34,14 @@
         android:padding="2.5dp">
 
         <TextView
-            android:id="@+id/tabD75"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="D75"
-            android:textColor="#0F172A"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
-
-        <TextView
             android:id="@+id/tabD65"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:layout_marginStart="2dp"
             android:gravity="center"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
             android:text="D65"
-            android:textColor="#CBD5E1"
+            android:textColor="#0F172A"
             android:textSize="11.5sp"
             android:textStyle="bold" />
 
@@ -67,6 +54,19 @@
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
             android:text="捷联"
+            android:textColor="#CBD5E1"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tabD75"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_marginStart="2dp"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="D75"
             android:textColor="#CBD5E1"
             android:textSize="11.5sp"
             android:textStyle="bold" />
