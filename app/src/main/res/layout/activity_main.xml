@@ -566,4 +566,39 @@
             android:layout_height="178dp" />
     </LinearLayout>
 
+    <!-- ⑤ 右下角按秒刷新当前时间（位于罗盘正下方空带，右对齐不遮挡视频） -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="21dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="22dp"
+        android:layout_marginBottom="7dp"
+        android:background="@drawable/bg_hud_pill"
+        android:clickable="false"
+        android:focusable="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="9dp">
+
+        <View
+            android:layout_width="5dp"
+            android:layout_height="5dp"
+            android:background="@drawable/dot_indicator"
+            android:backgroundTint="#38BDF8" />
+
+        <TextClock
+            android:id="@+id/txtClock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:fontFamily="monospace"
+            android:format12Hour="HH:mm:ss"
+            android:format24Hour="HH:mm:ss"
+            android:letterSpacing="0.03"
+            android:textColor="#E2E8F0"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
 </FrameLayout>
