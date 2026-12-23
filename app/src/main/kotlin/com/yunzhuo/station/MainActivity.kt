@@ -65,7 +65,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var editYaw: EditText
     private lateinit var btnApplyAngles: View
     private lateinit var txtMemHint: TextView
-    private lateinit var angleStepButtons: List<View>
 
     // 右下角实时角度胶囊 + 无回弹二维摇杆 + 归中实体按钮
     private lateinit var txtTelPitch: TextView
@@ -183,12 +182,6 @@ class MainActivity : AppCompatActivity() {
         editYaw = findViewById(R.id.editYaw)
         btnApplyAngles = findViewById(R.id.btnApplyAngles)
         txtMemHint = findViewById(R.id.txtMemHint)
-        angleStepButtons = listOf(
-            findViewById(R.id.btnPitchM5),
-            findViewById(R.id.btnPitchP5),
-            findViewById(R.id.btnYawM5),
-            findViewById(R.id.btnYawP5),
-        )
 
         txtTelPitch = findViewById(R.id.txtTelPitch)
         txtTelYaw = findViewById(R.id.txtTelYaw)
@@ -243,13 +236,7 @@ class MainActivity : AppCompatActivity() {
         btnWide.setOnClickListener { switchLensWithPersistence(AishengProtocol.LensMode.WIDE) }
         btnTele.setOnClickListener { switchLensWithPersistence(AishengProtocol.LensMode.TELE) }
 
-        // 俯仰 / 偏航双轴步进（±5°）与下发
-        findViewById<View>(R.id.btnPitchM5).setOnClickListener { nudgeAngle(isPitch = true, delta = -5f) }
-        findViewById<View>(R.id.btnPitchP5).setOnClickListener { nudgeAngle(isPitch = true, delta = 5f) }
-
-        findViewById<View>(R.id.btnYawM5).setOnClickListener { nudgeAngle(isPitch = false, delta = -5f) }
-        findViewById<View>(R.id.btnYawP5).setOnClickListener { nudgeAngle(isPitch = false, delta = 5f) }
-
+        // 俯仰 / 偏航双轴角度下发
         btnApplyAngles.setOnClickListener { applyBottomAngles() }
 
         // 右下角长方形无回弹二维摇杆回调
@@ -374,7 +361,6 @@ class MainActivity : AppCompatActivity() {
         editYaw.isEnabled = hasGimbal
         btnApplyAngles.isEnabled = hasGimbal
         dockBottomCenter.alpha = if (hasGimbal) 1f else 0.42f
-        angleStepButtons.forEach { it.isEnabled = hasGimbal }
 
         if (hasGimbal) {
             xyPadView.setCardinalLabels("仰", "俯", "左", "右")
@@ -467,14 +453,6 @@ class MainActivity : AppCompatActivity() {
             configStore.saveRememberedLens(activeModel, targetLens)
         }
         executePlan(plan)
-    }
-
-    private fun nudgeAngle(isPitch: Boolean, delta: Float) {
-        if (!activeModel.hasGimbal) return
-        val field = if (isPitch) editPitch else editYaw
-        val current = field.text.toString().toFloatOrNull() ?: 0f
-        val next = if (isPitch) activeModel.clampPitch(current + delta) else activeModel.clampYaw(current + delta)
-        field.setText("%.1f".format(next))
     }
 
     private fun applyBottomAngles() {
