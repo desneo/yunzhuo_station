@@ -17,7 +17,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.media3.ui.PlayerView
 import com.yunzhuo.station.protocol.AishengProtocol
 import com.yunzhuo.station.protocol.SeekerCommandPlanner
 import com.yunzhuo.station.protocol.SeekerModel
@@ -34,7 +33,7 @@ import kotlin.math.roundToInt
 class MainActivity : AppCompatActivity() {
 
     private lateinit var configStore: ConfigStore
-    private lateinit var rtspPlayerView: PlayerView
+    private lateinit var rtspSurfaceView: AspectRatioSurfaceView
     private lateinit var virtualVideoView: VirtualVideoView
     private lateinit var rtspController: RtspPlayerController
 
@@ -79,11 +78,13 @@ class MainActivity : AppCompatActivity() {
     private var transport: SeekerTransport? = null
     private var activeModel: SeekerModel = SeekerModel.D65
     private var runMode: ConfigStore.RunMode = ConfigStore.RunMode.VIRTUAL
+    private var rtspTransport: ConfigStore.RtspTransport = ConfigStore.RtspTransport.AUTO
     private var sessionGeneration: Long = 0L
     private var lastReportedConnected: Boolean? = null
     private var startupSyncDoneForSession: Boolean = false
 
     private var latestTelemetry: AishengProtocol.TelemetryFrame? = null
+    private var latestVideoStats: RtspPlayerController.VideoStats? = null
     private var linkConnected: Boolean = false
     private var telemetryHz: Int = 0
 
@@ -116,11 +117,17 @@ class MainActivity : AppCompatActivity() {
         configStore = ConfigStore(this)
         activeModel = configStore.activeModel
         runMode = configStore.runMode
+        rtspTransport = configStore.rtspTransport
 
         bindViews()
-        rtspController = RtspPlayerController(this, rtspPlayerView) { status ->
-            mainHandler.post { showToast(status) }
-        }
+        rtspController = RtspPlayerController(
+            surfaceView = rtspSurfaceView,
+            onStatusChanged = { status -> mainHandler.post { showToast(status) } },
+            onVideoStats = { stats ->
+                latestVideoStats = stats
+                updateLinkBadge()
+            },
+        )
         setupListeners()
         applyModelSelection(activeModel, reconnect = true)
     }
@@ -148,7 +155,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindViews() {
-        rtspPlayerView = findViewById(R.id.rtspPlayerView)
+        rtspSurfaceView = findViewById(R.id.rtspSurfaceView)
         virtualVideoView = findViewById(R.id.virtualVideoView)
 
         tabD75 = findViewById(R.id.tabD75)
@@ -430,6 +437,7 @@ class MainActivity : AppCompatActivity() {
         linkConnected = false
         telemetryHz = 0
         latestTelemetry = null
+        latestVideoStats = null
 
         mainHandler.removeCallbacks(virtualRenderLoop)
         rtspController.stop()
@@ -439,15 +447,15 @@ class MainActivity : AppCompatActivity() {
         val sessionListener = createSessionListener(gen)
         val cfg = configStore.loadModelConfig(activeModel)
         if (runMode == ConfigStore.RunMode.VIRTUAL) {
-            rtspPlayerView.visibility = View.GONE
+            rtspSurfaceView.visibility = View.GONE
             virtualVideoView.visibility = View.VISIBLE
             transport = VirtualSeekerTransport(activeModel, cfg.rememberedLens, sessionListener).also { it.start() }
             mainHandler.post(virtualRenderLoop)
         } else {
             virtualVideoView.visibility = View.GONE
-            rtspPlayerView.visibility = View.VISIBLE
+            rtspSurfaceView.visibility = View.VISIBLE
             transport = TcpSeekerTransport(activeModel, cfg.host, cfg.port, sessionListener).also { it.start() }
-            rtspController.start(cfg.rtspUrl)
+            rtspController.start(cfg.rtspUrl, rtspTransport)
             showToast("正在连接 ${activeModel.displayName} (${cfg.host}:${cfg.port})")
         }
     }
@@ -522,6 +530,9 @@ class MainActivity : AppCompatActivity() {
         val editHost = view.findViewById<EditText>(R.id.dlgEditHost)
         val editPort = view.findViewById<EditText>(R.id.dlgEditPort)
         val editRtsp = view.findViewById<EditText>(R.id.dlgEditRtsp)
+        val rbRtspAuto = view.findViewById<RadioButton>(R.id.rbRtspAuto)
+        val rbRtspUdp = view.findViewById<RadioButton>(R.id.rbRtspUdp)
+        val rbRtspTcp = view.findViewById<RadioButton>(R.id.rbRtspTcp)
 
         txtTitle.text = "${activeModel.displayName} — 连接与运行模式设置"
         rbVirtual.isChecked = runMode == ConfigStore.RunMode.VIRTUAL
@@ -529,6 +540,9 @@ class MainActivity : AppCompatActivity() {
         editHost.setText(cfg.host)
         editPort.setText(cfg.port.toString())
         editRtsp.setText(cfg.rtspUrl)
+        rbRtspAuto.isChecked = rtspTransport == ConfigStore.RtspTransport.AUTO
+        rbRtspUdp.isChecked = rtspTransport == ConfigStore.RtspTransport.UDP
+        rbRtspTcp.isChecked = rtspTransport == ConfigStore.RtspTransport.TCP
 
         val dialog = AlertDialog.Builder(this)
             .setView(view)
@@ -537,12 +551,19 @@ class MainActivity : AppCompatActivity() {
         view.findViewById<View>(R.id.dlgBtnCancel).setOnClickListener { dialog.dismiss() }
         view.findViewById<View>(R.id.dlgBtnSave).setOnClickListener {
             val newMode = if (rbReal.isChecked) ConfigStore.RunMode.REAL else ConfigStore.RunMode.VIRTUAL
+            val newTransport = when {
+                rbRtspUdp.isChecked -> ConfigStore.RtspTransport.UDP
+                rbRtspTcp.isChecked -> ConfigStore.RtspTransport.TCP
+                else -> ConfigStore.RtspTransport.AUTO
+            }
             val host = editHost.text.toString().trim()
             val port = editPort.text.toString().trim().toIntOrNull() ?: 8001
             val rtsp = editRtsp.text.toString().trim()
 
             runMode = newMode
+            rtspTransport = newTransport
             configStore.runMode = newMode
+            configStore.rtspTransport = newTransport
             configStore.saveConnection(activeModel, host, port, rtsp)
             dialog.dismiss()
             restartSession()
@@ -554,9 +575,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleConnectionChanged(connected: Boolean, summary: String) {
         linkConnected = connected
-        val prefix = if (runMode == ConfigStore.RunMode.VIRTUAL) "仿真" else "TCP"
-        txtLinkBadge.text = if (connected) "$prefix ${telemetryHz}Hz" else "离线"
-        txtLinkBadge.setTextColor(Color.parseColor(if (connected) "#34D399" else "#F87171"))
+        updateLinkBadge()
         if (!connected) {
             renderTelemetryUi(null)
         }
@@ -567,9 +586,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderTelemetryUi(frame: AishengProtocol.TelemetryFrame?) {
+    private fun updateLinkBadge() {
         val prefix = if (runMode == ConfigStore.RunMode.VIRTUAL) "仿真" else "TCP"
-        txtLinkBadge.text = if (linkConnected) "$prefix ${telemetryHz}Hz" else "离线"
+        val stats = if (runMode == ConfigStore.RunMode.REAL) latestVideoStats else null
+        val ctrlText = if (linkConnected) "$prefix ${telemetryHz}Hz" else "离线"
+        txtLinkBadge.text = if (stats != null) {
+            "$ctrlText · ${stats.codec}/${stats.transport} ${stats.fps}fps ${stats.pipelineMs}ms"
+        } else {
+            ctrlText
+        }
+        val healthy = linkConnected || stats != null
+        txtLinkBadge.setTextColor(Color.parseColor(if (healthy) "#34D399" else "#F87171"))
+    }
+
+    private fun renderTelemetryUi(frame: AishengProtocol.TelemetryFrame?) {
+        updateLinkBadge()
 
         // 1. 左下角按钮上方：检测状态胶囊 + 检测按钮
         val detecting = frame?.detectionEnabled == true

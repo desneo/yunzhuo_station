@@ -26,6 +26,17 @@ class ConfigStore(context: Context) {
         }
     }
 
+    enum class RtspTransport(val id: String, val label: String) {
+        AUTO("auto", "自动（优先 UDP）"),
+        UDP("udp", "强制 UDP"),
+        TCP("tcp", "强制 TCP");
+
+        companion object {
+            fun fromId(id: String?): RtspTransport =
+                entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: AUTO
+        }
+    }
+
     data class ModelConfig(
         val host: String,
         val port: Int,
@@ -43,6 +54,7 @@ class ConfigStore(context: Context) {
 
     private var activeModelCache: SeekerModel = SeekerModel.fromId(BuildConfig.DEFAULT_MODEL)
     private var runModeCache: RunMode = RunMode.fromId(BuildConfig.DEFAULT_MODE)
+    private var rtspTransportCache: RtspTransport = RtspTransport.fromId(BuildConfig.DEFAULT_RTSP_TRANSPORT)
     private val modelConfigs = linkedMapOf<SeekerModel, ModelConfig>()
 
     init {
@@ -62,6 +74,14 @@ class ConfigStore(context: Context) {
         @Synchronized set(value) {
             if (runModeCache == value) return
             runModeCache = value
+            persistLocked()
+        }
+
+    var rtspTransport: RtspTransport
+        @Synchronized get() = rtspTransportCache
+        @Synchronized set(value) {
+            if (rtspTransportCache == value) return
+            rtspTransportCache = value
             persistLocked()
         }
 
@@ -119,6 +139,7 @@ class ConfigStore(context: Context) {
         parsed["app"]?.let { app ->
             activeModelCache = SeekerModel.fromId(app["active_model"] ?: BuildConfig.DEFAULT_MODEL)
             runModeCache = RunMode.fromId(app["run_mode"] ?: BuildConfig.DEFAULT_MODE)
+            rtspTransportCache = RtspTransport.fromId(app["rtsp_transport"] ?: BuildConfig.DEFAULT_RTSP_TRANSPORT)
         }
         for (m in SeekerModel.entries) {
             val sec = parsed[m.id] ?: continue
@@ -180,6 +201,8 @@ class ConfigStore(context: Context) {
             appendLine("active_model = ${activeModelCache.id}")
             appendLine("# 运行模式：virtual（虚拟协议仿真） | real（真实 TCP + RTSP）")
             appendLine("run_mode = ${runModeCache.id}")
+            appendLine("# RTSP 传输协议：auto（优先 UDP，不支持时自动切 TCP） | udp | tcp")
+            appendLine("rtsp_transport = ${rtspTransportCache.id}")
             appendLine()
             appendLine("[d65]")
             appendLine("# 艾晟 D65 TCP 控制地址与 RTSP 视频流地址")

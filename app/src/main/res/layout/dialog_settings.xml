@@ -123,6 +123,49 @@
             android:textColorHint="#64748B"
             android:textSize="12.5sp" />
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="RTSP 传输协议（优先 UDP 延迟最低）"
+            android:textColor="#94A3B8"
+            android:textSize="12sp" />
+
+        <RadioGroup
+            android:id="@+id/radioRtspTransport"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/rbRtspAuto"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.3"
+                android:text="自动(优先UDP)"
+                android:textColor="#E2E8F0"
+                android:textSize="12sp" />
+
+            <RadioButton
+                android:id="@+id/rbRtspUdp"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="强制 UDP"
+                android:textColor="#E2E8F0"
+                android:textSize="12sp" />
+
+            <RadioButton
+                android:id="@+id/rbRtspTcp"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="强制 TCP"
+                android:textColor="#E2E8F0"
+                android:textSize="12sp" />
+        </RadioGroup>
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

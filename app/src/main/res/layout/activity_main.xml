@@ -1,19 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#020617"
     android:keepScreenOn="true">
 
-    <!-- 底层 1：真实模式 RTSP 播放器（Media3 ExoPlayer） -->
-    <androidx.media3.ui.PlayerView
-        android:id="@+id/rtspPlayerView"
+    <!-- 底层 1：真实模式零缓冲低延迟 RTSP 视频视图（直连 MediaCodec 低延迟硬解） -->
+    <com.yunzhuo.station.AspectRatioSurfaceView
+        android:id="@+id/rtspSurfaceView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:visibility="gone"
-        app:resize_mode="fit"
-        app:use_controller="false" />
+        android:layout_gravity="center"
+        android:visibility="gone" />
 
     <!-- 底层 2：虚拟协议仿真实时视频视图 -->
     <com.yunzhuo.station.VirtualVideoView
