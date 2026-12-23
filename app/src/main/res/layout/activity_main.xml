@@ -353,7 +353,8 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="6dp"
             android:gravity="end|center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingEnd="5dp">
 
             <TextView
                 android:id="@+id/btnCursorLock"
@@ -373,16 +374,15 @@
 
             <TextView
                 android:id="@+id/btnRecenter"
-                android:layout_width="wrap_content"
+                android:layout_width="46dp"
                 android:layout_height="30dp"
                 android:background="@drawable/bg_hud_btn_recenter"
                 android:elevation="3dp"
                 android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="⌖ 归中 0°"
+                android:singleLine="true"
+                android:text="归中 0°"
                 android:textColor="#0F172A"
-                android:textSize="10.5sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
         </LinearLayout>
 

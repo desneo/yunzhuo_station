@@ -364,12 +364,12 @@ class MainActivity : AppCompatActivity() {
 
         if (hasGimbal) {
             xyPadView.setCardinalLabels("仰", "俯", "左", "右")
-            btnRecenter.text = "⌖ 归中 0°"
+            btnRecenter.text = "归中 0°"
             btnCursorLock.visibility = View.GONE
             updateMemoryHint(cfg.rememberedPitchDeg, cfg.rememberedYawDeg)
         } else {
             xyPadView.setCardinalLabels("上", "下", "左", "右")
-            btnRecenter.text = "⌖ 回中"
+            btnRecenter.text = "回中"
             btnCursorLock.visibility = View.VISIBLE
             txtMemHint.text = "无云台"
         }
