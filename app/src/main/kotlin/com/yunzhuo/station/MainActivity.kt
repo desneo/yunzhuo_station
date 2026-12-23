@@ -77,7 +77,7 @@ class MainActivity : AppCompatActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var transport: SeekerTransport? = null
     private var activeModel: SeekerModel = SeekerModel.D65
-    private var runMode: ConfigStore.RunMode = ConfigStore.RunMode.VIRTUAL
+    private var runMode: ConfigStore.RunMode = ConfigStore.RunMode.REAL
     private var rtspTransport: ConfigStore.RtspTransport = ConfigStore.RtspTransport.AUTO
     private var sessionGeneration: Long = 0L
     private var lastReportedConnected: Boolean? = null

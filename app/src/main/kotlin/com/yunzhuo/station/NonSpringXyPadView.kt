@@ -107,7 +107,7 @@ class NonSpringXyPadView @JvmOverloads constructor(
     }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#D9CBD5E1")
-        textSize = dp(10.5f)
+        textSize = dp(11.5f)
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
     }
@@ -181,9 +181,9 @@ class NonSpringXyPadView @JvmOverloads constructor(
         val pad = dp(2f)
         outerRect.set(pad, pad, w - pad, h - pad)
 
-        knobRadius = (min(w, h) * 0.115f).coerceIn(dp(10.5f), dp(14f))
-        maxHalfX = (w / 2f - knobRadius - dp(5f)).coerceAtLeast(dp(10f))
-        maxHalfY = (h / 2f - knobRadius - dp(5f)).coerceAtLeast(dp(10f))
+        knobRadius = (min(w, h) * 0.115f).coerceIn(dp(11f), dp(16f))
+        maxHalfX = (w / 2f - knobRadius - dp(6f)).coerceAtLeast(dp(10f))
+        maxHalfY = (h / 2f - knobRadius - dp(6f)).coerceAtLeast(dp(10f))
 
         travelRect.set(cx - maxHalfX, cy - maxHalfY, cx + maxHalfX, cy + maxHalfY)
         innerRefRect.set(
@@ -224,10 +224,10 @@ class NonSpringXyPadView @JvmOverloads constructor(
         // 3. 四边外缘文字标识（仰/俯/左/右）
         val fm = labelPaint.fontMetrics
         val textHalfH = (fm.descent - fm.ascent) / 2f - fm.descent
-        canvas.drawText(labelUp, cx, outerRect.top + dp(10.5f) + textHalfH, labelPaint)
-        canvas.drawText(labelDown, cx, outerRect.bottom - dp(9.5f) + textHalfH, labelPaint)
-        canvas.drawText(labelLeft, outerRect.left + dp(10.5f), cy + textHalfH, labelPaint)
-        canvas.drawText(labelRight, outerRect.right - dp(10.5f), cy + textHalfH, labelPaint)
+        canvas.drawText(labelUp, cx, outerRect.top + dp(11.5f) + textHalfH, labelPaint)
+        canvas.drawText(labelDown, cx, outerRect.bottom - dp(10.5f) + textHalfH, labelPaint)
+        canvas.drawText(labelLeft, outerRect.left + dp(11.5f), cy + textHalfH, labelPaint)
+        canvas.drawText(labelRight, outerRect.right - dp(11.5f), cy + textHalfH, labelPaint)
 
         // 4. 中心原点与方向指示线
         val kx = cx + normX * maxHalfX

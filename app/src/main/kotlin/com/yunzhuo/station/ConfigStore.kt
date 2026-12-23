@@ -22,7 +22,7 @@ class ConfigStore(context: Context) {
 
         companion object {
             fun fromId(id: String?): RunMode =
-                entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: VIRTUAL
+                entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: REAL
         }
     }
 

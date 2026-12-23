@@ -24,7 +24,7 @@ android {
         versionName = "1.0.0"
 
         buildConfigField("String", "DEFAULT_MODEL", quote(cfg("app", "default_model", "d65")))
-        buildConfigField("String", "DEFAULT_MODE", quote(cfg("app", "default_mode", "virtual")))
+        buildConfigField("String", "DEFAULT_MODE", quote(cfg("app", "default_mode", "real")))
         buildConfigField("String", "DEFAULT_RTSP_TRANSPORT", quote(cfg("app", "rtsp_transport", "auto")))
 
         buildConfigField("String", "D75_HOST", quote(cfg("d75", "host", "192.168.8.2")))
