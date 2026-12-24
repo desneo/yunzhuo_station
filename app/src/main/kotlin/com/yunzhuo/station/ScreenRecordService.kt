@@ -12,6 +12,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.MediaCodecList
+import android.media.MediaFormat
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -113,12 +115,19 @@ class ScreenRecordService : Service() {
             mediaProjection = projection
             projection.registerCallback(projectionCallback, mainHandler)
 
-            val (width, height, dpi) = resolveLandscapeSizeAndDpi()
+            val (width, height, dpi) = resolveRecorderSizeAndDpi()
             val fileName = buildOutputFileName(modelTag)
             currentFileName = fileName
 
             val recorder = createMediaRecorder()
             mediaRecorder = recorder
+            recorder.setOnErrorListener { _, what, extra ->
+                Log.e(TAG, "MediaRecorder 运行期错误: what=$what, extra=$extra")
+                mainHandler.post {
+                    stopRecordingInternal(notifyStopped = false)
+                    notifyError("录屏编码异常($what/$extra)，已停止")
+                }
+            }
             recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE)
             recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
@@ -271,7 +280,7 @@ class ScreenRecordService : Service() {
         mainHandler.post { stateListener?.onRecordingError(msg) }
     }
 
-    private fun resolveLandscapeSizeAndDpi(): Triple<Int, Int, Int> {
+    private fun resolveRecorderSizeAndDpi(): Triple<Int, Int, Int> {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val rawW: Int
         val rawH: Int
@@ -289,10 +298,38 @@ class ScreenRecordService : Service() {
             rawH = dm.heightPixels
             dpi = dm.densityDpi
         }
-        val landW = (maxOf(rawW, rawH) and 0xFFFFFFF0.toInt()).coerceAtLeast(640)
-        val landH = (minOf(rawW, rawH) and 0xFFFFFFF0.toInt()).coerceAtLeast(360)
-        return Triple(landW, landH, dpi)
+        val screenW = maxOf(rawW, rawH).coerceAtLeast(640)
+        val screenH = minOf(rawW, rawH).coerceAtLeast(360)
+
+        val avcCaps = findAvcEncoderCapabilities()
+        val maxEncW = minOf(avcCaps?.supportedWidths?.upper ?: 1920, 1920)
+        val maxEncH = minOf(avcCaps?.supportedHeights?.upper ?: 1080, 1080)
+
+        // 先按最大支持高度/宽度等比缩放，再向下对齐 16 像素，确保严格不超出高通 khaje_v0 (1920x1088) 上限
+        val scale = minOf(1.0, maxEncW.toDouble() / screenW, maxEncH.toDouble() / screenH)
+        var targetH = ((screenH * scale).toInt() and 0xFFFFFFF0.toInt()).coerceAtLeast(368)
+        var targetW = (((targetH.toDouble() * screenW / screenH).toInt()) and 0xFFFFFFF0.toInt())
+            .coerceIn(640, maxEncW and 0xFFFFFFF0.toInt())
+
+        if (avcCaps != null && !avcCaps.isSizeSupported(targetW, targetH)) {
+            targetW = 1280
+            targetH = 800
+        }
+        Log.i(TAG, "录屏尺寸适配: 屏幕=${screenW}x${screenH}, 编码上限=${maxEncW}x${maxEncH} -> 输出=${targetW}x${targetH}")
+        return Triple(targetW, targetH, dpi)
     }
+
+    private fun findAvcEncoderCapabilities() = runCatching {
+        val infos = MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
+        val avcEncoders = infos.filter { info ->
+            info.isEncoder && info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, ignoreCase = true) }
+        }
+        val preferred = avcEncoders.firstOrNull { info ->
+            val lower = info.name.lowercase(Locale.US)
+            !lower.startsWith("c2.android.") && !lower.startsWith("omx.google.")
+        } ?: avcEncoders.firstOrNull()
+        preferred?.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)?.videoCapabilities
+    }.getOrNull()
 
     private fun createMediaRecorder(): MediaRecorder =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
