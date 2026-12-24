@@ -359,16 +359,17 @@ class MainActivity : AppCompatActivity() {
 
         // 右下角长方形无回弹二维摇杆回调
         xyPadView.onBlockedTouch = {
-            showToast("当前电锁已开，请先点击左下角「电锁 开」关闭电锁")
+            padBlockedReason()?.let { showToast(it) }
         }
         xyPadView.listener = object : NonSpringXyPadView.OnPadChangeListener {
             override fun onPositionChanged(nx: Float, ny: Float, isFinal: Boolean) {
+                val blocked = padBlockedReason()
+                if (blocked != null) {
+                    if (isFinal) showToast(blocked)
+                    return
+                }
                 val now = System.currentTimeMillis()
                 if (activeModel.hasGimbal) {
-                    if (isCurrentlyElectricLocked()) {
-                        if (isFinal) showToast("当前电锁已开，请先关闭电锁")
-                        return
-                    }
                     val (targetYaw, targetPitch) = activeModel.normToAngles(nx, ny)
                     targetYawDeg = targetYaw
                     targetPitchDeg = targetPitch
@@ -425,6 +426,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnRecenter.setOnClickListener {
+            val blocked = padBlockedReason()
+            if (blocked != null) {
+                showToast(blocked)
+                return@setOnClickListener
+            }
             xyPadView.smoothResetToCenter(notifyListener = true)
         }
         btnCursorLock.setOnClickListener {
@@ -595,6 +601,10 @@ class MainActivity : AppCompatActivity() {
     private fun applyBottomAngles() {
         if (!activeModel.hasGimbal) return
         hideKeyboard()
+        if (isRealOffline()) {
+            showToast("导引头离线，无法下发角度")
+            return
+        }
         val pitch = activeModel.clampPitch(editPitch.text.toString().toFloatOrNull() ?: 0f)
         val yaw = activeModel.clampYaw(editYaw.text.toString().toFloatOrNull() ?: 0f)
         editPitch.setText("%.1f".format(pitch))
@@ -632,6 +642,16 @@ class MainActivity : AppCompatActivity() {
     private fun isCurrentlyElectricLocked(): Boolean {
         if (!activeModel.hasGimbal) return false
         return latestTelemetry?.isElectricLocked ?: false
+    }
+
+    private fun isRealOffline(): Boolean =
+        runMode == ConfigStore.RunMode.REAL && !linkConnected
+
+    private fun padBlockedReason(): String? = when {
+        isRealOffline() -> "导引头离线，暂不可调角"
+        activeModel.hasGimbal && isCurrentlyElectricLocked() ->
+            "当前电锁已开，请先点击左下角「电锁 开」关闭电锁"
+        else -> null
     }
 
     private fun updateMemoryHint(pitch: Float, yaw: Float) {
@@ -785,17 +805,18 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        if (activeModel.hasGimbal) {
+        val blocked = padBlockedReason()
+        if (blocked != null) {
+            hardwareStickActive = false
             val (rawNx, rawNy) = HardwareStickMapper.readNormalizedAxes(channels, stickConfig)
-            if (isCurrentlyElectricLocked()) {
-                hardwareStickActive = false
-                if ((rawNx != 0f || rawNy != 0f) && nowMs - lastStickLockToastMs >= 2000L) {
-                    lastStickLockToastMs = nowMs
-                    showToast("当前电锁已开，请先点击左下角「电锁 开」关闭电锁")
-                }
-                return
+            if ((rawNx != 0f || rawNy != 0f) && nowMs - lastStickLockToastMs >= 2000L) {
+                lastStickLockToastMs = nowMs
+                showToast(blocked)
             }
+            return
+        }
 
+        if (activeModel.hasGimbal) {
             val step = HardwareStickMapper.stepGimbal(
                 currentYawDeg = targetYawDeg,
                 currentPitchDeg = targetPitchDeg,
@@ -876,6 +897,8 @@ class MainActivity : AppCompatActivity() {
         linkConnected = connected
         updateLinkBadge()
         if (!connected) {
+            hardwareStickActive = false
+            targetAnglesSyncedWithTelemetry = false
             renderTelemetryUi(null)
         }
         // 仅在连接态发生变化时弹一次提示，避免持续离线重试时周期性重复弹窗
@@ -953,6 +976,7 @@ class MainActivity : AppCompatActivity() {
         btnAutoLock.setTextColor(Color.parseColor(if (autoLock) "#0F172A" else "#CBD5E1"))
 
         // 3. 左下角按钮上方：电锁状态胶囊 + 单键电锁开/关切换按钮
+        xyPadView.padEnabled = (padBlockedReason() == null)
         if (!activeModel.hasGimbal) {
             setDotColor(dotLock, "#94A3B8")
             txtLockStatus.text = "捷联固定"
@@ -960,11 +984,9 @@ class MainActivity : AppCompatActivity() {
             btnElockToggle.text = "无框架"
             btnElockToggle.setBackgroundResource(R.drawable.bg_hud_btn)
             btnElockToggle.setTextColor(Color.parseColor("#94A3B8"))
-            xyPadView.padEnabled = true
         } else {
             val locked = frame?.isElectricLocked ?: false
             val servoLabel = frame?.servoState?.label ?: "自稳"
-            xyPadView.padEnabled = !locked
             if (locked) {
                 setDotColor(dotLock, "#FBBF24")
                 txtLockStatus.text = "电锁 开"
@@ -1009,7 +1031,10 @@ class MainActivity : AppCompatActivity() {
         if (!activeModel.hasGimbal) {
             txtTelPitch.text = "固定"
             txtTelYaw.text = "固定"
-        } else if (frame != null && !hardwareStickActive && !xyPadView.isDragging) {
+        } else if (!linkConnected || frame == null) {
+            txtTelPitch.text = "--"
+            txtTelYaw.text = "--"
+        } else if (!hardwareStickActive && !xyPadView.isDragging) {
             txtTelPitch.text = "%.1f°".format(frame.pitchDeg)
             txtTelYaw.text = "%+.1f°".format(frame.yawDeg)
         }
