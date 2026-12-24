@@ -2,6 +2,7 @@ package com.yunzhuo.station
 
 import android.content.Context
 import com.yunzhuo.station.protocol.AishengProtocol
+import com.yunzhuo.station.protocol.HardwareStickMapper
 import com.yunzhuo.station.protocol.IniCodec
 import com.yunzhuo.station.protocol.SeekerModel
 import java.io.File
@@ -55,6 +56,7 @@ class ConfigStore(context: Context) {
     private var activeModelCache: SeekerModel = SeekerModel.fromId(BuildConfig.DEFAULT_MODEL)
     private var runModeCache: RunMode = RunMode.fromId(BuildConfig.DEFAULT_MODE)
     private var rtspTransportCache: RtspTransport = RtspTransport.fromId(BuildConfig.DEFAULT_RTSP_TRANSPORT)
+    private var stickConfigCache: HardwareStickMapper.StickConfig = defaultStickConfig()
     private val modelConfigs = linkedMapOf<SeekerModel, ModelConfig>()
 
     init {
@@ -82,6 +84,15 @@ class ConfigStore(context: Context) {
         @Synchronized set(value) {
             if (rtspTransportCache == value) return
             rtspTransportCache = value
+            persistLocked()
+        }
+
+    var stickConfig: HardwareStickMapper.StickConfig
+        @Synchronized get() = stickConfigCache
+        @Synchronized set(value) {
+            val sanitized = value.sanitized()
+            if (stickConfigCache == sanitized) return
+            stickConfigCache = sanitized
             persistLocked()
         }
 
@@ -141,6 +152,20 @@ class ConfigStore(context: Context) {
             runModeCache = RunMode.fromId(app["run_mode"] ?: BuildConfig.DEFAULT_MODE)
             rtspTransportCache = RtspTransport.fromId(app["rtsp_transport"] ?: BuildConfig.DEFAULT_RTSP_TRANSPORT)
         }
+        val defStick = defaultStickConfig()
+        parsed["rc_stick"]?.let { rc ->
+            stickConfigCache = HardwareStickMapper.StickConfig(
+                enabled = rc["enabled"]?.trim()?.lowercase(Locale.US)?.toBooleanStrictOrNull() ?: defStick.enabled,
+                yawChannel = rc["yaw_channel"]?.toIntOrNull() ?: defStick.yawChannel,
+                pitchChannel = rc["pitch_channel"]?.toIntOrNull() ?: defStick.pitchChannel,
+                invertYaw = rc["invert_yaw"]?.trim()?.lowercase(Locale.US)?.toBooleanStrictOrNull() ?: defStick.invertYaw,
+                invertPitch = rc["invert_pitch"]?.trim()?.lowercase(Locale.US)?.toBooleanStrictOrNull() ?: defStick.invertPitch,
+                deadzone = rc["deadzone"]?.toIntOrNull() ?: defStick.deadzone,
+                maxSpeedDps = rc["max_speed_dps"]?.toFloatOrNull() ?: defStick.maxSpeedDps,
+            ).sanitized()
+        } ?: run {
+            stickConfigCache = defStick
+        }
         for (m in SeekerModel.entries) {
             val sec = parsed[m.id] ?: continue
             val def = defaultModelConfig(m)
@@ -160,6 +185,17 @@ class ConfigStore(context: Context) {
             )
         }
     }
+
+    private fun defaultStickConfig(): HardwareStickMapper.StickConfig =
+        HardwareStickMapper.StickConfig(
+            enabled = BuildConfig.RC_STICK_ENABLED,
+            yawChannel = BuildConfig.RC_STICK_YAW_CHANNEL,
+            pitchChannel = BuildConfig.RC_STICK_PITCH_CHANNEL,
+            invertYaw = BuildConfig.RC_STICK_INVERT_YAW,
+            invertPitch = BuildConfig.RC_STICK_INVERT_PITCH,
+            deadzone = BuildConfig.RC_STICK_DEADZONE,
+            maxSpeedDps = BuildConfig.RC_STICK_MAX_SPEED_DPS,
+        ).sanitized()
 
     private fun defaultModelConfig(model: SeekerModel): ModelConfig = when (model) {
         SeekerModel.D75 -> ModelConfig(
@@ -231,6 +267,16 @@ class ConfigStore(context: Context) {
             appendLine("# 上次保存的俯仰角与偏航角（度，启动时自动回填）")
             appendLine("pitch = ${String.format(Locale.US, "%.1f", d75.rememberedPitchDeg)}")
             appendLine("yaw = ${String.format(Locale.US, "%.1f", d75.rememberedYawDeg)}")
+            appendLine()
+            appendLine("[rc_stick]")
+            appendLine("# 云卓 G16 物理小摇杆（X3/Y3）联动控制配置")
+            appendLine("enabled = ${stickConfigCache.enabled}")
+            appendLine("yaw_channel = ${stickConfigCache.yawChannel}")
+            appendLine("pitch_channel = ${stickConfigCache.pitchChannel}")
+            appendLine("invert_yaw = ${stickConfigCache.invertYaw}")
+            appendLine("invert_pitch = ${stickConfigCache.invertPitch}")
+            appendLine("deadzone = ${stickConfigCache.deadzone}")
+            appendLine("max_speed_dps = ${String.format(Locale.US, "%.1f", stickConfigCache.maxSpeedDps)}")
         }
         runCatching {
             val tmp = File(iniFile.parentFile, "${iniFile.name}.tmp")

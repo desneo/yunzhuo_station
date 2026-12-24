@@ -53,6 +53,8 @@ class NonSpringXyPadView @JvmOverloads constructor(
     private var normX: Float = 0f
     private var normY: Float = 0f
     private var dragging: Boolean = false
+    val isDragging: Boolean
+        get() = dragging
     private var resetAnimator: ValueAnimator? = null
 
     private val density = resources.displayMetrics.density

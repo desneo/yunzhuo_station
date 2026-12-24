@@ -1,2 +1,3 @@
-# Keep protocol data classes & Media3 RTSP classes
+# Keep protocol data classes & Skydroid RCSDK classes
 -keep class com.yunzhuo.station.protocol.** { *; }
+-keep class com.skydroid.** { *; }

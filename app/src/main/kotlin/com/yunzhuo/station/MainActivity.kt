@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.inputmethod.InputMethodManager
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.RadioButton
 import android.widget.TextView
@@ -26,6 +27,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.yunzhuo.station.protocol.AishengProtocol
+import com.yunzhuo.station.protocol.HardwareStickMapper
 import com.yunzhuo.station.protocol.SeekerCommandPlanner
 import com.yunzhuo.station.protocol.SeekerModel
 import java.util.Locale
@@ -45,6 +47,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rtspSurfaceView: AspectRatioSurfaceView
     private lateinit var virtualVideoView: VirtualVideoView
     private lateinit var rtspController: RtspPlayerController
+    private lateinit var stickController: SkydroidStickController
 
     // 顶部角落胶囊 + 右侧整屏录屏按钮
     private lateinit var tabD75: TextView
@@ -90,6 +93,7 @@ class MainActivity : AppCompatActivity() {
     private var activeModel: SeekerModel = SeekerModel.D65
     private var runMode: ConfigStore.RunMode = ConfigStore.RunMode.REAL
     private var rtspTransport: ConfigStore.RtspTransport = ConfigStore.RtspTransport.AUTO
+    private var stickConfig: HardwareStickMapper.StickConfig = HardwareStickMapper.StickConfig()
     private var sessionGeneration: Long = 0L
     private var lastReportedConnected: Boolean? = null
     private var startupSyncDoneForSession: Boolean = false
@@ -99,9 +103,21 @@ class MainActivity : AppCompatActivity() {
     private var linkConnected: Boolean = false
     private var telemetryHz: Int = 0
 
+    // 触摸虚拟摇杆、底中角度设定、归中按钮与硬件 X3/Y3 共享的统一云台目标角
+    private var targetYawDeg: Float = 0f
+    private var targetPitchDeg: Float = 0f
+    private var targetAnglesSyncedWithTelemetry: Boolean = false
+
     private var lastPadTxMs: Long = 0L
     private var lastJielianNormX: Float = 0f
     private var lastJielianNormY: Float = 0f
+
+    private var hardwareStickActive: Boolean = false
+    private var lastStickSampleMs: Long = 0L
+    private var lastStickTxMs: Long = 0L
+    private var lastStickLockToastMs: Long = 0L
+    private var settingsDialogChannelObserver: ((IntArray) -> Unit)? = null
+    private var settingsDialogRcStatusObserver: ((Boolean, String) -> Unit)? = null
 
     private val hideToastRunnable = Runnable {
         txtToastBar.animate()
@@ -179,6 +195,7 @@ class MainActivity : AppCompatActivity() {
         activeModel = configStore.activeModel
         runMode = configStore.runMode
         rtspTransport = configStore.rtspTransport
+        stickConfig = configStore.stickConfig
 
         bindViews()
         rtspController = RtspPlayerController(
@@ -189,6 +206,15 @@ class MainActivity : AppCompatActivity() {
                 updateLinkBadge()
             },
         )
+        stickController = SkydroidStickController(
+            context = this,
+            onChannelsUpdated = { channels, nowMs ->
+                handleHardwareStickChannels(channels, nowMs)
+            },
+            onConnectionChanged = { connected, _, detail ->
+                settingsDialogRcStatusObserver?.invoke(connected, detail)
+            },
+        )
         setupListeners()
         ScreenRecordService.stateListener = recordStateListener
         updateRecordButtonUi()
@@ -196,6 +222,18 @@ class MainActivity : AppCompatActivity() {
             mainHandler.post(recordTimerRunnable)
         }
         applyModelSelection(activeModel, reconnect = true)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        stickController.start()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        hardwareStickActive = false
+        lastStickSampleMs = 0L
+        stickController.stop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -332,6 +370,9 @@ class MainActivity : AppCompatActivity() {
                         return
                     }
                     val (targetYaw, targetPitch) = activeModel.normToAngles(nx, ny)
+                    targetYawDeg = targetYaw
+                    targetPitchDeg = targetPitch
+                    targetAnglesSyncedWithTelemetry = true
                     txtTelPitch.text = "%.1f°".format(targetPitch)
                     txtTelYaw.text = "%+.1f°".format(targetYaw)
                     if (isFinal || now - lastPadTxMs >= 85L) {
@@ -397,7 +438,11 @@ class MainActivity : AppCompatActivity() {
     private fun handlePadRecenter() {
         lastJielianNormX = 0f
         lastJielianNormY = 0f
+        hardwareStickActive = false
         if (activeModel.hasGimbal) {
+            targetYawDeg = 0f
+            targetPitchDeg = 0f
+            targetAnglesSyncedWithTelemetry = true
             executePlan(SeekerCommandPlanner.planRecenter(activeModel, isCurrentlyElectricLocked()))
         } else {
             transport?.sendRawControl(
@@ -416,6 +461,11 @@ class MainActivity : AppCompatActivity() {
         activeModel = model
         configStore.activeModel = model
         latestTelemetry = null
+        targetYawDeg = 0f
+        targetPitchDeg = 0f
+        targetAnglesSyncedWithTelemetry = false
+        hardwareStickActive = false
+        lastStickSampleMs = 0L
 
         val cfg = configStore.loadModelConfig(model)
         editPitch.setText("%.1f".format(cfg.rememberedPitchDeg))
@@ -484,6 +534,13 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
+                    if (!targetAnglesSyncedWithTelemetry && activeModel.hasGimbal && !xyPadView.isDragging && !hardwareStickActive) {
+                        targetYawDeg = activeModel.clampYaw(frame.yawDeg)
+                        targetPitchDeg = activeModel.clampPitch(frame.pitchDeg)
+                        targetAnglesSyncedWithTelemetry = true
+                        val (nx, ny) = activeModel.anglesToNorm(targetYawDeg, targetPitchDeg)
+                        xyPadView.setNormalizedPosition(nx, ny, animate = false)
+                    }
                     renderTelemetryUi(frame)
                 }
             }
@@ -550,6 +607,9 @@ class MainActivity : AppCompatActivity() {
             electricLocked = isCurrentlyElectricLocked(),
         )
         if (plan is SeekerCommandPlanner.PlanResult.Commands) {
+            targetYawDeg = yaw
+            targetPitchDeg = pitch
+            targetAnglesSyncedWithTelemetry = true
             configStore.saveRememberedAngles(activeModel, pitch, yaw)
             updateMemoryHint(pitch, yaw)
             val (nx, ny) = activeModel.anglesToNorm(yaw, pitch)
@@ -591,6 +651,14 @@ class MainActivity : AppCompatActivity() {
         val rbRtspAuto = view.findViewById<RadioButton>(R.id.rbRtspAuto)
         val rbRtspUdp = view.findViewById<RadioButton>(R.id.rbRtspUdp)
         val rbRtspTcp = view.findViewById<RadioButton>(R.id.rbRtspTcp)
+        val cbStickEnabled = view.findViewById<CheckBox>(R.id.cbStickEnabled)
+        val txtStickLinkStatus = view.findViewById<TextView>(R.id.txtStickLinkStatus)
+        val editYawCh = view.findViewById<EditText>(R.id.dlgEditYawCh)
+        val editPitchCh = view.findViewById<EditText>(R.id.dlgEditPitchCh)
+        val cbInvertYaw = view.findViewById<CheckBox>(R.id.cbInvertYaw)
+        val cbInvertPitch = view.findViewById<CheckBox>(R.id.cbInvertPitch)
+        val editStickSpeed = view.findViewById<EditText>(R.id.dlgEditStickSpeed)
+        val txtStickLiveMonitor = view.findViewById<TextView>(R.id.txtStickLiveMonitor)
         val txtBuildVersion = view.findViewById<TextView>(R.id.txtBuildVersion)
 
         txtTitle.text = "${activeModel.displayName} — 连接与运行模式设置"
@@ -602,11 +670,56 @@ class MainActivity : AppCompatActivity() {
         rbRtspAuto.isChecked = rtspTransport == ConfigStore.RtspTransport.AUTO
         rbRtspUdp.isChecked = rtspTransport == ConfigStore.RtspTransport.UDP
         rbRtspTcp.isChecked = rtspTransport == ConfigStore.RtspTransport.TCP
+        cbStickEnabled.isChecked = stickConfig.enabled
+        editYawCh.setText(stickConfig.yawChannel.toString())
+        editPitchCh.setText(stickConfig.pitchChannel.toString())
+        cbInvertYaw.isChecked = stickConfig.invertYaw
+        cbInvertPitch.isChecked = stickConfig.invertPitch
+        editStickSpeed.setText(String.format(Locale.US, "%.0f", stickConfig.maxSpeedDps))
         txtBuildVersion.text = "版本号：${BuildConfig.BUILD_VERSION_TIME}"
+
+        fun renderRcStatus(connected: Boolean, detail: String) {
+            txtStickLinkStatus.text = detail
+            txtStickLinkStatus.setTextColor(Color.parseColor(if (connected) "#34D399" else "#FBBF24"))
+        }
+        renderRcStatus(stickController.isRcConnected, stickController.statusDetail)
+
+        var baselineChannels: IntArray? = stickController.lastChannels?.copyOf()
+        fun renderLiveChannels(channels: IntArray) {
+            if (baselineChannels == null && channels.isNotEmpty()) {
+                baselineChannels = channels.copyOf()
+            }
+            val yawCh = editYawCh.text.toString().toIntOrNull()?.coerceIn(1, 16) ?: stickConfig.yawChannel
+            val pitchCh = editPitchCh.text.toString().toIntOrNull()?.coerceIn(1, 16) ?: stickConfig.pitchChannel
+            val yawVal = channels.getOrNull(yawCh - 1) ?: 0
+            val pitchVal = channels.getOrNull(pitchCh - 1) ?: 0
+            val active = HardwareStickMapper.detectActiveChannels(channels, baselineChannels)
+            txtStickLiveMonitor.text = if (active.isNotEmpty()) {
+                val moved = active.joinToString("  ") { sample ->
+                    val sign = if (sample.deltaFromBaseline >= 0) "+" else ""
+                    "CH${sample.channel1Based}=${sample.rawValue}(${sign}${sample.deltaFromBaseline})"
+                }
+                "拨动识别：$moved  |  当前: 偏航CH$yawCh=$yawVal 俯仰CH$pitchCh=$pitchVal"
+            } else {
+                "拨动左下角 X3/Y3 即可识别通道  |  当前(${channels.size}路): 偏航CH$yawCh=$yawVal 俯仰CH$pitchCh=$pitchVal"
+            }
+        }
+        stickController.lastChannels?.let { renderLiveChannels(it) }
+
+        settingsDialogRcStatusObserver = { connected, detail ->
+            renderRcStatus(connected, detail)
+        }
+        settingsDialogChannelObserver = { channels ->
+            renderLiveChannels(channels)
+        }
 
         val dialog = AlertDialog.Builder(this)
             .setView(view)
             .create()
+        dialog.setOnDismissListener {
+            settingsDialogChannelObserver = null
+            settingsDialogRcStatusObserver = null
+        }
 
         view.findViewById<View>(R.id.dlgBtnCancel).setOnClickListener { dialog.dismiss() }
         view.findViewById<View>(R.id.dlgBtnSave).setOnClickListener {
@@ -619,16 +732,142 @@ class MainActivity : AppCompatActivity() {
             val host = editHost.text.toString().trim()
             val port = editPort.text.toString().trim().toIntOrNull() ?: 8001
             val rtsp = editRtsp.text.toString().trim()
+            val newStickCfg = stickConfig.copy(
+                enabled = cbStickEnabled.isChecked,
+                yawChannel = editYawCh.text.toString().trim().toIntOrNull() ?: stickConfig.yawChannel,
+                pitchChannel = editPitchCh.text.toString().trim().toIntOrNull() ?: stickConfig.pitchChannel,
+                invertYaw = cbInvertYaw.isChecked,
+                invertPitch = cbInvertPitch.isChecked,
+                maxSpeedDps = editStickSpeed.text.toString().trim().toFloatOrNull() ?: stickConfig.maxSpeedDps,
+            ).sanitized()
+
+            val needReconnectSession = (newMode != runMode) ||
+                (newTransport != rtspTransport) ||
+                (host.ifEmpty { cfg.host } != cfg.host) ||
+                (port.coerceIn(1, 65535) != cfg.port) ||
+                (rtsp.ifEmpty { cfg.rtspUrl } != cfg.rtspUrl)
 
             runMode = newMode
             rtspTransport = newTransport
+            stickConfig = newStickCfg
             configStore.runMode = newMode
             configStore.rtspTransport = newTransport
+            configStore.stickConfig = newStickCfg
             configStore.saveConnection(activeModel, host, port, rtsp)
             dialog.dismiss()
-            restartSession()
+            if (needReconnectSession) {
+                restartSession()
+            } else {
+                showToast("物理小摇杆配置已保存：偏航 CH${newStickCfg.yawChannel} / 俯仰 CH${newStickCfg.pitchChannel}")
+            }
         }
         dialog.show()
+    }
+
+    private fun handleHardwareStickChannels(channels: IntArray, nowMs: Long) {
+        // 设置弹窗打开时仅刷新实时通道监测，不误触云台转动
+        val observer = settingsDialogChannelObserver
+        if (observer != null) {
+            observer.invoke(channels)
+            lastStickSampleMs = nowMs
+            return
+        }
+
+        val dtSec = if (lastStickSampleMs > 0L) {
+            ((nowMs - lastStickSampleMs) / 1000f).coerceIn(0f, HardwareStickMapper.MAX_STEP_DT_SEC)
+        } else {
+            0.1f
+        }
+        lastStickSampleMs = nowMs
+
+        if (!stickConfig.enabled || xyPadView.isDragging) {
+            hardwareStickActive = false
+            return
+        }
+
+        if (activeModel.hasGimbal) {
+            val (rawNx, rawNy) = HardwareStickMapper.readNormalizedAxes(channels, stickConfig)
+            if (isCurrentlyElectricLocked()) {
+                hardwareStickActive = false
+                if ((rawNx != 0f || rawNy != 0f) && nowMs - lastStickLockToastMs >= 2000L) {
+                    lastStickLockToastMs = nowMs
+                    showToast("当前电锁已开，请先点击左下角「电锁 开」关闭电锁")
+                }
+                return
+            }
+
+            val step = HardwareStickMapper.stepGimbal(
+                currentYawDeg = targetYawDeg,
+                currentPitchDeg = targetPitchDeg,
+                rawChannels = channels,
+                dtSec = dtSec,
+                model = activeModel,
+                config = stickConfig,
+                wasActive = hardwareStickActive,
+            )
+            hardwareStickActive = step.active
+
+            if (step.active) {
+                targetYawDeg = step.yawDeg
+                targetPitchDeg = step.pitchDeg
+                targetAnglesSyncedWithTelemetry = true
+                val (nx, ny) = activeModel.anglesToNorm(targetYawDeg, targetPitchDeg)
+                xyPadView.setNormalizedPosition(nx, ny, animate = false)
+                txtTelPitch.text = "%.1f°".format(targetPitchDeg)
+                txtTelYaw.text = "%+.1f°".format(targetYawDeg)
+                if (nowMs - lastStickTxMs >= 85L) {
+                    lastStickTxMs = nowMs
+                    transport?.sendRawControl(
+                        AishengProtocol.ControlFrame(
+                            command = AishengProtocol.CMD_SPECIFIED_ANGLE,
+                            p1 = (targetYawDeg * 100f).roundToInt(),
+                            p2 = (targetPitchDeg * 100f).roundToInt(),
+                        ),
+                        null,
+                    )
+                }
+            } else if (step.justReleased) {
+                lastStickTxMs = nowMs
+                configStore.saveRememberedAngles(activeModel, targetPitchDeg, targetYawDeg)
+                if (!editPitch.hasFocus() && !editYaw.hasFocus()) {
+                    editPitch.setText("%.1f".format(targetPitchDeg))
+                    editYaw.setText("%.1f".format(targetYawDeg))
+                }
+                updateMemoryHint(targetPitchDeg, targetYawDeg)
+                transport?.sendRawControl(
+                    AishengProtocol.ControlFrame(
+                        command = AishengProtocol.CMD_SPECIFIED_ANGLE,
+                        p1 = (targetYawDeg * 100f).roundToInt(),
+                        p2 = (targetPitchDeg * 100f).roundToInt(),
+                    ),
+                    "硬件摇杆保持：俯 %.1f° / 偏 %+.1f°".format(targetPitchDeg, targetYawDeg),
+                )
+            }
+        } else {
+            val step = HardwareStickMapper.stepJielianCursor(
+                rawChannels = channels,
+                config = stickConfig,
+                wasActive = hardwareStickActive,
+            )
+            hardwareStickActive = step.active
+            if (step.active) {
+                xyPadView.setNormalizedPosition(step.normX, step.normY, animate = false)
+                if (nowMs - lastStickTxMs >= 70L && (step.dx != 0 || step.dy != 0)) {
+                    lastStickTxMs = nowMs
+                    transport?.sendRawControl(
+                        AishengProtocol.ControlFrame(AishengProtocol.CMD_FRAME_MOVE, step.dx, step.dy),
+                        null,
+                    )
+                }
+            } else if (step.justReleased) {
+                lastStickTxMs = nowMs
+                xyPadView.smoothResetToCenter(notifyListener = false)
+                transport?.sendRawControl(
+                    AishengProtocol.ControlFrame(AishengProtocol.CMD_FRAME_MOVE, 0, 0),
+                    "硬件摇杆：捷联光标停止",
+                )
+            }
+        }
     }
 
     // --- 当前会话状态回调（已通过 sessionGeneration 在主线程串行校验） ---
@@ -770,7 +1009,7 @@ class MainActivity : AppCompatActivity() {
         if (!activeModel.hasGimbal) {
             txtTelPitch.text = "固定"
             txtTelYaw.text = "固定"
-        } else if (frame != null) {
+        } else if (frame != null && !hardwareStickActive && !xyPadView.isDragging) {
             txtTelPitch.text = "%.1f°".format(frame.pitchDeg)
             txtTelYaw.text = "%+.1f°".format(frame.yawDeg)
         }

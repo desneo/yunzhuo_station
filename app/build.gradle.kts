@@ -53,6 +53,14 @@ android {
         buildConfigField("String", "JIELIAN_HOST", quote(cfg("jielian", "host", "192.168.8.2")))
         buildConfigField("int", "JIELIAN_PORT", cfg("jielian", "port", "8001"))
         buildConfigField("String", "JIELIAN_RTSP", quote(cfg("jielian", "rtsp_url", "rtsp://192.168.8.2:554/H264Stream")))
+
+        buildConfigField("boolean", "RC_STICK_ENABLED", cfg("rc_stick", "enabled", "true"))
+        buildConfigField("int", "RC_STICK_YAW_CHANNEL", cfg("rc_stick", "yaw_channel", "13"))
+        buildConfigField("int", "RC_STICK_PITCH_CHANNEL", cfg("rc_stick", "pitch_channel", "14"))
+        buildConfigField("boolean", "RC_STICK_INVERT_YAW", cfg("rc_stick", "invert_yaw", "false"))
+        buildConfigField("boolean", "RC_STICK_INVERT_PITCH", cfg("rc_stick", "invert_pitch", "false"))
+        buildConfigField("int", "RC_STICK_DEADZONE", cfg("rc_stick", "deadzone", "60"))
+        buildConfigField("float", "RC_STICK_MAX_SPEED_DPS", cfg("rc_stick", "max_speed_dps", "45.0") + "f")
     }
 
     buildFeatures {
@@ -89,6 +97,7 @@ android {
 
 dependencies {
     implementation(project(":protocol"))
+    implementation(files("libs/rcsdk-v1.9.2.aar"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
