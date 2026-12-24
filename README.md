@@ -22,9 +22,9 @@
   - 初始打开不默认开启电锁：虚拟仿真模式直接以已解锁（自稳）状态与上次记忆镜头启动；真实导引头模式建连收到首帧遥测且确认未处于跟踪态时，若为电锁自动发 `0x9E` 解锁，若遥测镜头与 `station_state.ini` 记录不一致自动发 `0x53` 同步（已在跟踪时静默接管、不打断跟踪）。
   - 俯仰角与偏航角启动时自动从 `station_state.ini` 回填到底部输入框与记忆标签，手动点击「设定」后下发 `0x90`。
 
-推送 `main` 分支后，GitHub Actions（[build-apk.yml](.github/workflows/build-apk.yml)）自动执行单元测试、构建并发布至 Releases `latest`：
+推送 `main` 分支后，GitHub Actions（[build-apk.yml](.github/workflows/build-apk.yml)）自动执行单元测试、编译输出带年月日时分秒时间戳的包（`yunzhuo-station-debug-YYYYMMDD_HHMMSS.apk`）并发布至 Releases `latest`：
 
 ```bash
-adb install -r yunzhuo-station-debug.apk
+adb install -r yunzhuo-station-debug-YYYYMMDD_HHMMSS.apk
 adb shell am start -n com.yunzhuo.station/.MainActivity
 ```

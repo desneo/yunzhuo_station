@@ -1,3 +1,8 @@
+import com.android.build.gradle.internal.api.BaseVariantOutputImpl
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -48,6 +53,17 @@ android {
 
     buildFeatures {
         buildConfig = true
+    }
+
+    val buildTimestamp = ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
+        .format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
+
+    applicationVariants.all {
+        val variantName = name
+        outputs.all {
+            (this as BaseVariantOutputImpl).outputFileName =
+                "yunzhuo-station-${variantName}-${buildTimestamp}.apk"
+        }
     }
 
     buildTypes {

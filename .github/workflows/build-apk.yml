@@ -36,24 +36,33 @@ jobs:
       - name: Collect APK artifact
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/yunzhuo-station-debug.apk
+          APK_SRC=$(ls -t app/build/outputs/apk/debug/yunzhuo-station-debug-*.apk | head -n 1)
+          APK_NAME=$(basename "$APK_SRC")
+          cp "$APK_SRC" "dist/$APK_NAME"
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
+          echo "APK_PATH=dist/$APK_NAME" >> "$GITHUB_ENV"
           ls -lh dist/
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: yunzhuo-station-apk
-          path: dist/yunzhuo-station-debug.apk
+          path: ${{ env.APK_PATH }}
           retention-days: 30
 
       - name: Publish latest Debug APK release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          NOTES="自动构建的云卓 G16 导引头控制软件 Debug APK：\`${APK_NAME}\`（提交 \`${GITHUB_SHA::7}\`）"
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest dist/yunzhuo-station-debug.apk --clobber
+            for old_asset in $(gh release view latest --json assets --jq '.assets[].name'); do
+              gh release delete-asset latest "$old_asset" --yes || true
+            done
+            gh release upload latest "$APK_PATH" --clobber
+            gh release edit latest --notes "$NOTES"
           else
-            gh release create latest dist/yunzhuo-station-debug.apk \
+            gh release create latest "$APK_PATH" \
               --title "Latest Debug APK" \
-              --notes "自动构建的云卓 G16 导引头控制软件 Debug APK"
+              --notes "$NOTES"
           fi
