@@ -65,23 +65,23 @@ class NonSpringXyPadView @JvmOverloads constructor(
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = Color.parseColor("#8C64748B")
-        strokeWidth = dp(1.8f)
+        color = Color.parseColor("#8C94A3B8")
+        strokeWidth = dp(1.5f)
     }
     private val travelGuidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = Color.parseColor("#2E94A3B8")
+        color = Color.parseColor("#38E2E8F0")
         strokeWidth = dp(1f)
     }
     private val innerDashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = Color.parseColor("#4294A3B8")
+        color = Color.parseColor("#52E2E8F0")
         strokeWidth = dp(1f)
         pathEffect = DashPathEffect(floatArrayOf(dp(3f), dp(3f)), 0f)
     }
     private val crosshairPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = Color.parseColor("#47E2E8F0")
+        color = Color.parseColor("#52F1F5F9")
         strokeWidth = dp(1f)
     }
     private val centerDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -106,10 +106,11 @@ class NonSpringXyPadView @JvmOverloads constructor(
         strokeWidth = dp(4f)
     }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#D9CBD5E1")
+        color = Color.parseColor("#F0F8FAFC")
         textSize = dp(11.5f)
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
+        setShadowLayer(dp(3f), 0f, dp(1f), Color.parseColor("#E6020617"))
     }
 
     private var cx = 0f
@@ -198,9 +199,9 @@ class NonSpringXyPadView @JvmOverloads constructor(
             cy,
             max(w, h) * 0.6f,
             intArrayOf(
-                Color.parseColor("#660F172A"),
-                Color.parseColor("#A80A0F1A"),
-                Color.parseColor("#CC020617"),
+                Color.parseColor("#1F0F172A"),
+                Color.parseColor("#2E0A0F1A"),
+                Color.parseColor("#47020617"),
             ),
             floatArrayOf(0f, 0.76f, 1f),
             Shader.TileMode.CLAMP,

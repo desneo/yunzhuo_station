@@ -19,28 +19,28 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- ① 左上角（安全边距 22dp / 18dp）：三款机型切换 -->
+    <!-- ① 左上角（上提至 8dp / 高 24dp，底沿 32dp 完全避让顶部 OSD 刻度）：三款机型切换 -->
     <LinearLayout
         android:layout_width="wrap_content"
-        android:layout_height="32dp"
+        android:layout_height="24dp"
         android:layout_gravity="top|start"
         android:layout_marginStart="22dp"
-        android:layout_marginTop="18dp"
+        android:layout_marginTop="8dp"
         android:background="@drawable/bg_hud_glass"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="2.5dp">
+        android:padding="2dp">
 
         <TextView
             android:id="@+id/tabD65"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
             android:text="D65"
             android:textColor="#0F172A"
-            android:textSize="11.5sp"
+            android:textSize="9.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -49,11 +49,11 @@
             android:layout_height="match_parent"
             android:layout_marginStart="2dp"
             android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
             android:text="捷联"
             android:textColor="#CBD5E1"
-            android:textSize="11.5sp"
+            android:textSize="9.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -62,20 +62,20 @@
             android:layout_height="match_parent"
             android:layout_marginStart="2dp"
             android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
             android:text="D75"
             android:textColor="#CBD5E1"
-            android:textSize="11.5sp"
+            android:textSize="9.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- 右上角（安全边距 22dp / 18dp）：链路频率 + 设置按钮 -->
+    <!-- 右上角（上提至 8dp / 高 24dp，底沿 32dp 完全避让顶部 OSD 刻度）：链路频率 + 设置按钮 -->
     <LinearLayout
         android:layout_width="wrap_content"
-        android:layout_height="32dp"
+        android:layout_height="24dp"
         android:layout_gravity="top|end"
-        android:layout_marginTop="18dp"
+        android:layout_marginTop="8dp"
         android:layout_marginEnd="22dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
@@ -87,23 +87,57 @@
             android:background="@drawable/bg_hud_glass"
             android:fontFamily="monospace"
             android:gravity="center"
-            android:paddingStart="9dp"
-            android:paddingEnd="9dp"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
             android:text="仿真 50Hz"
             android:textColor="#34D399"
-            android:textSize="11sp"
+            android:textSize="9sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnSettings"
-            android:layout_width="36dp"
+            android:layout_width="32dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="5dp"
             android:background="@drawable/bg_hud_btn"
             android:gravity="center"
             android:text="⚙"
             android:textColor="#E2E8F0"
-            android:textSize="14sp"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- 右侧独立整屏录屏按钮（置于设置按钮与罗盘之间、靠近设置按钮，84dp x 42dp 易于点击） -->
+    <LinearLayout
+        android:id="@+id/btnRecord"
+        android:layout_width="wrap_content"
+        android:layout_height="42dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="48dp"
+        android:layout_marginEnd="22dp"
+        android:background="@drawable/bg_hud_btn_record_idle"
+        android:elevation="4dp"
+        android:gravity="center"
+        android:minWidth="84dp"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
+
+        <View
+            android:id="@+id/viewRecordIcon"
+            android:layout_width="11dp"
+            android:layout_height="11dp"
+            android:background="@drawable/dot_indicator"
+            android:backgroundTint="#EF4444" />
+
+        <TextView
+            android:id="@+id/txtRecordLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="录制"
+            android:textColor="#F8FAFC"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 

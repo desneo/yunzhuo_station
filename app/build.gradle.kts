@@ -21,13 +21,17 @@ android {
     namespace = "com.yunzhuo.station"
     compileSdk = 34
 
+    val buildTimestamp = ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
+        .format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
+
     defaultConfig {
         applicationId = "com.yunzhuo.station"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "1.0.0-$buildTimestamp"
 
+        buildConfigField("String", "BUILD_VERSION_TIME", quote(buildTimestamp))
         buildConfigField("String", "DEFAULT_MODEL", quote(cfg("app", "default_model", "d65")))
         buildConfigField("String", "DEFAULT_MODE", quote(cfg("app", "default_mode", "real")))
         buildConfigField("String", "DEFAULT_RTSP_TRANSPORT", quote(cfg("app", "rtsp_transport", "auto")))
@@ -54,9 +58,6 @@ android {
     buildFeatures {
         buildConfig = true
     }
-
-    val buildTimestamp = ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
-        .format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
 
     applicationVariants.all {
         val variantName = name

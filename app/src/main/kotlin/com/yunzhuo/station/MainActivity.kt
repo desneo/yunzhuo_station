@@ -1,25 +1,34 @@
 package com.yunzhuo.station
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.RadioButton
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.yunzhuo.station.protocol.AishengProtocol
 import com.yunzhuo.station.protocol.SeekerCommandPlanner
 import com.yunzhuo.station.protocol.SeekerModel
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -37,12 +46,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var virtualVideoView: VirtualVideoView
     private lateinit var rtspController: RtspPlayerController
 
-    // 顶部角落胶囊
+    // 顶部角落胶囊 + 右侧整屏录屏按钮
     private lateinit var tabD75: TextView
     private lateinit var tabD65: TextView
     private lateinit var tabJielian: TextView
     private lateinit var txtLinkBadge: TextView
     private lateinit var btnSettings: TextView
+    private lateinit var btnRecord: View
+    private lateinit var viewRecordIcon: View
+    private lateinit var txtRecordLabel: TextView
     private lateinit var txtToastBar: TextView
 
     // 左下角状态胶囊 + 双行按钮簇
@@ -108,6 +120,56 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val recordTimerRunnable = object : Runnable {
+        override fun run() {
+            if (ScreenRecordService.isRecording) {
+                updateRecordButtonUi()
+                mainHandler.postDelayed(this, 500L)
+            }
+        }
+    }
+
+    private val screenCaptureLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val intent = Intent(this, ScreenRecordService::class.java).apply {
+                action = ScreenRecordService.ACTION_START
+                putExtra(ScreenRecordService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenRecordService.EXTRA_RESULT_DATA, result.data)
+                putExtra(ScreenRecordService.EXTRA_MODEL_TAG, activeModel.id)
+            }
+            ContextCompat.startForegroundService(this, intent)
+        } else {
+            showToast("已取消录屏授权")
+        }
+    }
+
+    private val recordStateListener = object : ScreenRecordService.StateListener {
+        override fun onRecordingStarted(startElapsedMs: Long, fileName: String) {
+            updateRecordButtonUi()
+            mainHandler.removeCallbacks(recordTimerRunnable)
+            mainHandler.post(recordTimerRunnable)
+            showToast("开始录屏：$fileName")
+        }
+
+        override fun onRecordingStopped(savedFileName: String?) {
+            mainHandler.removeCallbacks(recordTimerRunnable)
+            updateRecordButtonUi()
+            if (savedFileName != null) {
+                showToast("录屏已保存：Movies/YunzhuoStation/$savedFileName")
+            } else {
+                showToast("录屏已停止")
+            }
+        }
+
+        override fun onRecordingError(message: String) {
+            mainHandler.removeCallbacks(recordTimerRunnable)
+            updateRecordButtonUi()
+            showToast(message)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -128,6 +190,11 @@ class MainActivity : AppCompatActivity() {
             },
         )
         setupListeners()
+        ScreenRecordService.stateListener = recordStateListener
+        updateRecordButtonUi()
+        if (ScreenRecordService.isRecording) {
+            mainHandler.post(recordTimerRunnable)
+        }
         applyModelSelection(activeModel, reconnect = true)
     }
 
@@ -140,6 +207,15 @@ class MainActivity : AppCompatActivity() {
         sessionGeneration++
         mainHandler.removeCallbacks(virtualRenderLoop)
         mainHandler.removeCallbacks(hideToastRunnable)
+        mainHandler.removeCallbacks(recordTimerRunnable)
+        if (ScreenRecordService.stateListener === recordStateListener) {
+            ScreenRecordService.stateListener = null
+        }
+        if (isFinishing && ScreenRecordService.isRecording) {
+            startService(Intent(this, ScreenRecordService::class.java).apply {
+                action = ScreenRecordService.ACTION_STOP
+            })
+        }
         rtspController.stop()
         transport?.stop()
         super.onDestroy()
@@ -162,6 +238,9 @@ class MainActivity : AppCompatActivity() {
         tabJielian = findViewById(R.id.tabJielian)
         txtLinkBadge = findViewById(R.id.txtLinkBadge)
         btnSettings = findViewById(R.id.btnSettings)
+        btnRecord = findViewById(R.id.btnRecord)
+        viewRecordIcon = findViewById(R.id.viewRecordIcon)
+        txtRecordLabel = findViewById(R.id.txtRecordLabel)
         txtToastBar = findViewById(R.id.txtToastBar)
 
         dotDetect = findViewById(R.id.dotDetect)
@@ -196,6 +275,7 @@ class MainActivity : AppCompatActivity() {
         tabD75.setOnClickListener { onModelTabClicked(SeekerModel.D75) }
 
         btnSettings.setOnClickListener { showSettingsDialog() }
+        btnRecord.setOnClickListener { onRecordButtonClicked() }
 
         // 单键框架电锁切换
         btnElockToggle.setOnClickListener {
@@ -511,6 +591,7 @@ class MainActivity : AppCompatActivity() {
         val rbRtspAuto = view.findViewById<RadioButton>(R.id.rbRtspAuto)
         val rbRtspUdp = view.findViewById<RadioButton>(R.id.rbRtspUdp)
         val rbRtspTcp = view.findViewById<RadioButton>(R.id.rbRtspTcp)
+        val txtBuildVersion = view.findViewById<TextView>(R.id.txtBuildVersion)
 
         txtTitle.text = "${activeModel.displayName} — 连接与运行模式设置"
         rbVirtual.isChecked = runMode == ConfigStore.RunMode.VIRTUAL
@@ -521,6 +602,7 @@ class MainActivity : AppCompatActivity() {
         rbRtspAuto.isChecked = rtspTransport == ConfigStore.RtspTransport.AUTO
         rbRtspUdp.isChecked = rtspTransport == ConfigStore.RtspTransport.UDP
         rbRtspTcp.isChecked = rtspTransport == ConfigStore.RtspTransport.TCP
+        txtBuildVersion.text = "版本号：${BuildConfig.BUILD_VERSION_TIME}"
 
         val dialog = AlertDialog.Builder(this)
             .setView(view)
@@ -716,6 +798,37 @@ class MainActivity : AppCompatActivity() {
             view.clearFocus()
         }
         enableImmersiveFullscreen()
+    }
+
+    private fun onRecordButtonClicked() {
+        if (ScreenRecordService.isRecording) {
+            startService(Intent(this, ScreenRecordService::class.java).apply {
+                action = ScreenRecordService.ACTION_STOP
+            })
+        } else {
+            val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
+        }
+    }
+
+    private fun updateRecordButtonUi() {
+        if (ScreenRecordService.isRecording) {
+            btnRecord.setBackgroundResource(R.drawable.bg_hud_btn_record_active)
+            viewRecordIcon.setBackgroundResource(R.drawable.ic_record_stop)
+            viewRecordIcon.backgroundTintList = null
+            val elapsedSec = ((SystemClock.elapsedRealtime() - ScreenRecordService.recordingStartElapsedMs) / 1000L)
+                .coerceAtLeast(0L)
+            txtRecordLabel.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            txtRecordLabel.text = String.format(Locale.US, "%02d:%02d", elapsedSec / 60L, elapsedSec % 60L)
+            txtRecordLabel.setTextColor(Color.WHITE)
+        } else {
+            btnRecord.setBackgroundResource(R.drawable.bg_hud_btn_record_idle)
+            viewRecordIcon.setBackgroundResource(R.drawable.dot_indicator)
+            viewRecordIcon.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#EF4444"))
+            txtRecordLabel.typeface = Typeface.DEFAULT_BOLD
+            txtRecordLabel.text = "录制"
+            txtRecordLabel.setTextColor(Color.parseColor("#F8FAFC"))
+        }
     }
 
     private fun showToast(msg: String) {
